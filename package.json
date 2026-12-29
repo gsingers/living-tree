@@ -12,6 +12,7 @@
     "test": "node --test",
     "sample": "node scripts/make-sample.mjs",
     "import": "node scripts/import.mjs",
+    "export": "node scripts/export.mjs",
     "film": "node scripts/film.mjs",
     "coast": "node src/journeys/make-coast.mjs",
     "lanes": "node src/journeys/make-lanes.mjs"

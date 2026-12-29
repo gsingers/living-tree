@@ -84,6 +84,10 @@ Links to people who are not in the file are ignored.
 - Notes, stories beside an event or a marriage, military service, school, religion and cause of death go in only when you choose to use the notes. A note about a marriage goes in only when both people have died.
 - A stillbirth in the year of the person’s own birth means that this person was the baby. A stillbirth with no date may be a child they lost, so they count as living, and **Make your own** asks.
 
+### Exporting to GEDCOM 5.5.1
+
+`toGedcom()` in `src/export/gedcom.js` (also available as **Download GEDCOM** in Help, **Download GEDCOM (.ged)** on the last step of **Make your own**, and `npm run export -- tree.json [out.ged]`) writes a privacy-safe UTF-8 GEDCOM 5.5.1 file directly in the browser or from the CLI with no network requests. It runs `guard()` first, honors `config.shows`, assigns plain sequential cross-references (`@I1@`, `@F1@`, `@S1@`, `@N1@`) with no names or dates in IDs, omits `BIRT`/`DEAT`/`BURI`/`NOTE`/`SOUR` for living people and `MARR`/`DIV`/`NO MARR` for any couple where either partner is living, and attaches `bio`, `conflicts` (prefixed `Conflict: `), and hosted family `memory` notes only to deceased people. Deceased people with no death date or place emit `1 DEAT Y`, `via` links emit `_FREL`/`_MREL` only when both child and parent are deceased, literal `@` is escaped as `@@`, and long text folds with `CONC`/`CONT` at ≤200 UTF-8 bytes without splitting multibyte characters.
+
 ## photos
 
 ```json
