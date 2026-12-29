@@ -5,6 +5,9 @@ import {h, btn} from './dom.js';
 import {makeSearch, find, stale} from './search.js';
 import {years, toHeart, cap, diedYoung, firstName, forgetKin, pretty} from './facts.js';
 import * as store from './store.js';
+import {livingName} from '../import/privacy.js';
+import {SHOWS} from '../family/state.js';
+import {line, goodName} from '../family/note.js';
 
 const words = (sex, m, f, u) => sex === 'M' ? m : sex === 'F' ? f : u;
 export function createAdd({panel, go, welcome, changed}) {
@@ -24,7 +27,7 @@ export function createAdd({panel, go, welcome, changed}) {
     input.addEventListener('input', look);
     const set = h('div', {class: 'ui-chips', role: 'radiogroup', 'aria-label': ask}, options.map(([v, t], i) => h('button', {type: 'button', role: 'radio', class: 'ui-chip', 'aria-checked': String(sex === v), onclick: e => { sex = v; for (const b of set.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); warn.hidden = true; }}, t)));
     set.addEventListener('keydown', e => { const k = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key]; if (!k) return; e.preventDefault(); const b = [...set.children], n = b[(b.indexOf(document.activeElement) + k + b.length) % b.length]; n.focus(); n.click(); });
-    const ok = () => { const name = input.value.replace(/\s+/g, ' ').trim(); const m = !name ? 'Please type a name first.' : !sex ? 'Please pick one of these: ' + options.map(o => o[1]).join(', ') + '.' : ''; if (m) { warn.textContent = m; warn.hidden = false; (!name ? input : set.firstChild).focus(); return; } next({name, sex}); };
+    const ok = () => { const raw = line(input.value, 80) || ''; const m = !raw ? 'Please type a name first.' : !goodName(raw) ? 'Please write only a name, with no numbers or web addresses.' : !sex ? 'Please pick one of these: ' + options.map(o => o[1]).join(', ') + '.' : ''; if (m) { warn.textContent = m; warn.hidden = false; (!raw || !goodName(raw) ? input : set.firstChild).focus(); return; } next({name: livingName({name: raw}, SHOWS), sex}); };
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ok(); } }); // a website may show this page in a frame where forms cannot be sent, so this is not one
     const f = h('div', {class: 'ui-form'}, input, seen, h('div', null, h('p', {class: 'ui-mute', style: 'margin-bottom:8px'}, ask), set), warn, h('div', {class: 'ui-acts', style: 'margin-top:4px'}, btn('Next', ok, {class: 'ui-main'}), skip && btn(skip[0], skip[1], {class: 'ui-line'}), back && btn('Back', back)));
     show(h('h2', {class: 'ui-h'}, title), lead && h('p', {class: 'ui-lead ui-mute'}, lead), f); look();

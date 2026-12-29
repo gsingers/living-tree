@@ -4,12 +4,13 @@ import {everyone, BY_ID} from './data.js';
 import * as store from './ui/store.js';
 import {canPaint} from './maker/picture.js';
 import {family, forgets} from './family/state.js';
+import {isRaster} from './import/privacy.js';
 
 const str = v => typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
 const inPage = s => typeof s === 'string' && /^data:image\//i.test(s); // pictures live inside the page, so nothing is ever fetched
 const pic = new Map(DATA.photos.gallery.filter(g => g && inPage(g.src)).map(g => [g.id, g]));
-// a picture may be named by its gallery id, by the id of a person with a portrait, or given whole
-const picture = ref => typeof ref !== 'string' || !ref ? null : pic.get(ref) || (inPage(ref) ? {src: ref} : inPage(DATA.photos.portraits[ref]) ? {src: DATA.photos.portraits[ref], caption: BY_ID.get(ref)?.name} : null);
+// a picture may be named by its gallery id, by the id of a person with a portrait, or given whole as a raster data URL
+const picture = ref => typeof ref !== 'string' || !ref ? null : pic.get(ref) || (isRaster(ref) ? {src: ref} : Object.hasOwn(DATA.photos.portraits, ref) && inPage(DATA.photos.portraits[ref]) ? {src: DATA.photos.portraits[ref], caption: BY_ID.get(ref)?.name} : null);
 const BOOK_NAME = str(CONFIG.bookTitle) || 'Our family book';
 const BOOK = (Array.isArray(DATA.book) ? DATA.book : []).filter(p => p && typeof p === 'object').map(p => ({kind: ['title', 'end'].includes(p.kind) ? p.kind : '', title: str(p.title), year: str(p.year), quote: str(p.quote).replace(/^["“]|["”]$/g, ''), quote2: str(p.quote2).replace(/^["“]|["”]$/g, ''), text: str(p.text), after: str(p.after), source: str(p.source), caption: str(p.caption), capsule: !!p.capsule, pics: [picture(p.photo), picture(p.photo2)].filter(Boolean)})).filter(p => p.kind || p.title || p.year || p.quote || p.text || p.after || p.pics.length);
 export const HAS_BOOK = BOOK.some(p => !p.kind || p.text || p.quote || p.pics.length);

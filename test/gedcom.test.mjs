@@ -145,3 +145,49 @@ test('a baby who was stillborn is not counted as living', async () => {
   const b = (...rows) => ged('0 @A@ INDI', ...rows), dead = async (...rows) => saved(await b(...rows)).raw.people[0]; for (const rows of [['1 NAME Clara /Vogel/', '1 BIRT', '2 DATE 1981', '2 TYPE Stillborn'], ['1 NAME Clara /Vogel/', '1 BIRT', '2 DATE 1981', '2 NOTE Stillborn.'], ['1 NAME Clara /Vogel/', '1 BIRT', '2 DATE 1981', '1 EVEN', '2 TYPE Stillbirth', '2 DATE 1981'], ['1 NAME Clara /Vogel/', '1 BIRT', '2 DATE 1981', '1 DEAT', '2 TYPE stillborn'], ['1 NAME Stillborn /Vogel/', '1 BIRT', '2 DATE 1981']]) { const p = await dead(...rows); assert.equal(p.living, false, rows.join()); assert.equal(p.birth, '1981'); assert.equal(p.death, ''); }
   for (const rows of [['2 NOTE Her twin was stillborn'], ['2 NOTE Born after a stillborn brother.'], ['2 TYPE Not stillborn'], ['1 EVEN', '2 TYPE Stillbirth', '2 DATE 2009'], ['1 EVEN', '2 TYPE Stillbirth', '1 FAMS @F@']]) assert.equal((await dead('1 NAME Clara /Vogel/', '1 BIRT', '2 DATE 1981', ...rows)).living, true, rows.join());
 });
+
+test('pointer NOTE/SNOTE records after INDI and long BURI notes protect living people', async () => {
+  const longNote = 'This burial entry is recorded ahead of time because the plot is reserved for future use by the family.';
+  const r = await ged(
+    who('A', 'Eva /Berg/', '1988', '', '1 BURI', '2 PLAC Hill Cemetery', '2 NOTE @N1@'),
+    who('B', 'Leo /Berg/', '1988', '', '1 BURI', '2 PLAC Hill Cemetery', '2 SNOTE @N2@'),
+    who('C', 'Mia /Berg/', '1988', '', '1 BURI', '2 PLAC Hill Cemetery', '2 NOTE ' + longNote),
+    who('D', 'Kai /Berg/', '1988', '', '1 DEAT Y', '2 NOTE @N3@'),
+    who('E', 'Nia /Berg/', '1988', '', '1 DEAT Y', '2 SNOTE @N4@'),
+    who('F', 'Ora /Berg/', '1981', '', '1 BIRT', '2 DATE 1981', '2 NOTE @N5@'),
+    '0 @N1@ NOTE Plot is reserved',
+    '0 @N2@ SNOTE Pre-paid family plot',
+    '0 @N3@ NOTE Still living, entered in error',
+    '0 @N4@ SNOTE Is still alive',
+    '0 @N5@ NOTE Stillborn.'
+  );
+  for (const n of ['Eva Berg', 'Leo Berg', 'Mia Berg', 'Kai Berg', 'Nia Berg']) {
+    const o = saved(r).of(n);
+    assert.equal(o.living, true, n + ' must remain living');
+    assert.equal(o.burial, '', n + ' burial must be cleared');
+    assert.equal(o.death, '', n + ' death must be empty');
+  }
+  assert.equal(saved(r).of('Ora Berg').living, false);
+});
+
+test('unzip enforces 100 MB default cap and respects AbortSignal', async () => {
+  const z = (body, says) => { const name = Buffer.from('a.ged'), packed = zlib.deflateRawSync(body), a = Buffer.alloc(30), c = Buffer.alloc(46), e = Buffer.alloc(22); a.writeUInt32LE(0x04034b50, 0); a.writeUInt16LE(8, 8); a.writeUInt16LE(5, 26); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(packed.length, 20); c.writeUInt32LE(says, 24); c.writeUInt16LE(5, 28); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(1, 10); e.writeUInt32LE(51, 12); e.writeUInt32LE(35 + packed.length, 16); return new Uint8Array(Buffer.concat([a, name, packed, c, name, e])); };
+  const small = Buffer.alloc(1024, 48);
+  assert.equal(await unzip(z(small, 150e6)), null);
+  const ac = new AbortController(); ac.abort();
+  await assert.rejects(() => unzip(z(small, 1024), undefined, undefined, {signal: ac.signal}), /stopped/i);
+});
+
+test('breakLoops cuts many cycles in linear time and keeps older person as parent', () => {
+  const n = 2000, people = Array.from({length: n}, (_, i) => ({id: 'p' + i, birth: i % 2 ? '1900' : '1870', parents: [i % 2 ? 'p' + (i - 1) : 'p' + (i + 1)]}));
+  const t0 = Date.now(), cuts = breakLoops(people), ms = Date.now() - t0;
+  assert.equal(cuts, n / 2);
+  assert.ok(ms < 1000, 'breakLoops took ' + ms + 'ms');
+  assert.deepEqual(people[0].parents, []);
+  assert.deepEqual(people[1].parents, ['p0']);
+  assert.equal(breakLoops(people), 0);
+  // chain with nested back-edges stays acyclic and fast
+  const chain = Array.from({length: 1000}, (_, i) => ({id: 'c' + i, birth: '', parents: [i ? 'c' + (i - 1) : 'c999', ...(i > 2 && i % 5 === 0 ? ['c' + (i - 3)] : [])]}));
+  assert.ok(breakLoops(chain) >= 1);
+  assert.equal(breakLoops(chain), 0);
+});

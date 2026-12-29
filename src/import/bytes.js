@@ -47,11 +47,12 @@ export async function detect(b, rest) {
   return {name: 'windows-' + (page || 1252), skip: 0, said};
 }
 export function decoderFor(name) { return name === 'ansel' ? anselDecoder() : name === 'dos' ? dosDecoder() : new TextDecoder(name); }
-export async function decodeAll(bytes) { const e = await detect(bytes); return decoderFor(e.name).decode(bytes.subarray(e.skip)); }
+export async function decodeAll(bytes, {rest, signal} = {}) { const e = await detect(bytes, rest); if (signal?.aborted) throw new Error('stopped'); return decoderFor(e.name).decode(bytes.subarray(e.skip)); }
 
 // Ancestry and MyHeritage hand the file over inside a zip. This opens it here, so nobody has to.
 export const isZip = b => b[0] === 0x50 && b[1] === 0x4B && (b[2] === 3 || b[2] === 5) && b[3] === b[2] + 1;
-export async function unzip(b, want = /\.(ged|gedcom|json|html?)$/i, most = 6e8) {
+export async function unzip(b, want = /\.(ged|gedcom|json|html?)$/i, most = 1e8, {signal} = {}) {
+  if (signal?.aborted) throw new Error('stopped');
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength); let e = b.length - 22; while (e >= 0 && e > b.length - 66000 && v.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0 || v.getUint32(e, true) !== 0x06054b50) return null;
   let n = v.getUint16(e + 10, true), at = v.getUint32(e + 16, true); const found = [];
@@ -61,10 +62,10 @@ export async function unzip(b, want = /\.(ged|gedcom|json|html?)$/i, most = 6e8)
     at += 46 + nameLen + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
   }
   found.sort((a, c) => /\.ged/i.test(c.name) - /\.ged/i.test(a.name) || c.size - a.size); const f = found[0]; if (!f || f.locked || f.size > most || f.from + 30 > b.length) return null;
-  const start = f.from + 30 + v.getUint16(f.from + 26, true) + v.getUint16(f.from + 28, true), body = b.subarray(start, start + f.packed);
+  const start = f.from + 30 + v.getUint16(f.from + 26, true) + v.getUint16(f.from + 28, true); if (start + f.packed > b.length) return null; const body = b.subarray(start, start + f.packed);
   if (f.how === 0) return {name: f.name, bytes: body}; if (f.how !== 8) return null;
   // a zip says how big its file is, but it can lie, so this counts while it reads and stops in time
   const r = new Blob([body]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let size = 0;
-  for (;;) { const {done, value} = await r.read(); if (done) break; size += value.length; if (size > most || size > f.size + 1024) { await r.cancel().catch(() => {}); return null; } parts.push(value); }
+  for (;;) { if (signal?.aborted) { await r.cancel().catch(() => {}); throw new Error('stopped'); } const {done, value} = await r.read(); if (done) break; size += value.length; if (size > most || size > f.size + 1024) { await r.cancel().catch(() => {}); return null; } parts.push(value); }
   const bytes = new Uint8Array(size); let o = 0; for (const p of parts) { bytes.set(p, o); o += p.length; } return {name: f.name, bytes};
 }

@@ -53,13 +53,18 @@ export const contacts = s => scrub(s) !== s || STREETS.some(r => r.test(s)) || [
 /** What may be private in these words: {contact, living}. keeper: from storyKeeper, which knows the names of the living. */
 export const privateIn = (s, keeper) => ({contact: contacts(s), living: !!keeper && (keeper.speaks(s) || keeper.calls(s) === 'sure')});
 
+const isStdIcc = (b, at, long) => long >= 16 && long <= 4096 && String.fromCharCode(...b.subarray(at + 4, at + 16)) === 'ICC_PROFILE\0';
+const isAdobe = (b, at, long) => long === 14 && String.fromCharCode(...b.subarray(at + 4, at + 10)) === 'Adobe\0';
 /** What a JPEG says about itself: {w, h, hidden: it holds more than a picture, such as where it was taken}, or null when it is not one. */
 export function jpeg(b) {
-  if (!b || b.length < 12 || b[0] !== 0xff || b[1] !== 0xd8) return null; let at = 2, hidden = false;
-  while (at + 9 < b.length) {
-    if (b[at] !== 0xff) return null; const m = b[at + 1]; if (m === 0xff) { at++; continue; } const long = b[at + 2] * 256 + b[at + 3]; if (long < 2) return null;
-    if (m === 0xe1 || m === 0xfe || (m > 0xe2 && m < 0xf0 && m !== 0xee)) hidden = true;
-    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return {h: b[at + 5] * 256 + b[at + 6], w: b[at + 7] * 256 + b[at + 8], hidden};
-    if (m === 0xda || m === 0xd9) return null; at += 2 + long;
+  if (!b || b.length < 12 || b[0] !== 0xff || b[1] !== 0xd8) return null; let at = 2, hidden = false, size = null;
+  while (at + 1 < b.length) {
+    if (b[at] !== 0xff) return null; const m = b[at + 1]; if (m === 0xff) { at++; continue; }
+    if (m === 0xda || m === 0xd9) return size ? {...size, hidden} : null;
+    if (m === 0x00 || (m >= 0xd0 && m <= 0xd8)) { at += 2; continue; }
+    if (at + 4 > b.length) return null; const long = b[at + 2] * 256 + b[at + 3]; if (long < 2 || at + 2 + long > b.length) return null;
+    if (m === 0xfe || (m >= 0xe1 && m <= 0xef && !(m === 0xe2 && isStdIcc(b, at, long)) && !(m === 0xee && isAdobe(b, at, long)))) hidden = true;
+    if (!size && m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) { if (at + 9 > b.length || long < 7) return null; size = {h: b[at + 5] * 256 + b[at + 6], w: b[at + 7] * 256 + b[at + 8]}; }
+    at += 2 + long;
   } return null;
 }

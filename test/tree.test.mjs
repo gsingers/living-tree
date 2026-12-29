@@ -32,3 +32,11 @@ test('pictures come only from inside the file, and an odd id reaches nothing', (
 test('a line of five thousand generations, and a village where cousins marry', async () => {
   const people = Array.from({length: 5000}, (_, i) => ({id: 'n' + i, name: 'Person ' + i, birth: i ? '' : '1000', death: i ? '' : '1050', parents: i ? ['n' + (i - 1)] : []})); assert.equal(prepare({config: {now, heart: ['n2500']}, people}).people.filter(p => p.line === 'root').length, 2500);
 });
+test('prepare picks heart quickly on a dense tree and caps runaway inputs', () => {
+  const people = Array.from({length: 1200}, (_, i) => ({id: 'd' + i, name: 'P' + i, birth: String(1500 + (i >> 2)), death: String(1560 + (i >> 2)), parents: i > 1 ? ['d' + (i - 2), 'd' + (i - 1)] : [], spouses: i > 0 ? [{id: 'd' + (i - 1)}] : []}));
+  const t0 = Date.now(), t = prepare({config: {now}, people}), ms = Date.now() - t0;
+  assert.ok(t.config.heart.length >= 1);
+  assert.ok(ms < 1500, 'prepare took ' + ms + 'ms');
+  const huge = Array.from({length: 25000}, (_, i) => ({id: 'h' + i, name: 'H', living: true}));
+  assert.ok(prepare({config: {now, heart: ['h0']}, people: huge}).people.length <= 20000);
+});

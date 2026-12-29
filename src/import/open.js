@@ -3,11 +3,11 @@ import {isZip, unzip, decodeAll} from './bytes.js';
 import {parseGedcom, ImportError} from './gedcom.js';
 import {breakLoops} from './family.js';
 import {plainDate} from './dates.js';
-import {viaIn, settledIn} from './privacy.js';
+import {viaIn, settledIn, isRaster} from './privacy.js';
 import {readAdded} from './added.js';
 
 const str = (v, n = 400) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '', list = v => Array.isArray(v) ? v : [];
-const picture = s => typeof s === 'string' && /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : '';
+const picture = s => isRaster(s) ? s : '';
 // Makes sure a tree file has only what a tree can hold, whoever wrote it.
 // more: people whom visitors added. notes: what they wrote for the time capsule. A tree.json may hold notes too
 export function readTree(raw, more = null, notes = []) {
@@ -19,19 +19,25 @@ export function readTree(raw, more = null, notes = []) {
   }
   if (!people.length) throw new ImportError('empty'); for (const p of people) { p.parents = p.parents.filter(i => seen.has(i)); p.spouses = p.spouses.filter(s => seen.has(s.id)); } const loops = breakLoops(people); for (const p of people) { const v = viaIn(p, () => true); delete p.via; Object.assign(p, v); } const c = raw.config && typeof raw.config === 'object' ? raw.config : {};
   const gallery = list(raw.photos?.gallery).map(g => ({...g, id: str(g?.id, 160), src: picture(g?.src), w: +g?.w || 1200, h: +g?.h || 900, caption: str(g?.caption, 1000), people: list(g?.people).map(x => str(x, 160))})).filter(g => g.id && g.src);
+  const portraits = Object.fromEntries(Object.entries(raw.photos?.portraits || {}).filter(([i, s]) => seen.has(i) && picture(s))), picIds = new Set(gallery.map(g => g.id));
+  const config = {...c, ...(c.settled && {settled: settledIn(c.settled, i => seen.has(i))}), heart: (typeof c.heart === 'string' ? [c.heart] : list(c.heart)).filter(i => seen.has(i)).slice(0, 2)};
+  if (config.dedication && typeof config.dedication === 'object' && config.dedication.photo != null) {
+    const ref = typeof config.dedication.photo === 'string' ? config.dedication.photo : '';
+    if (!ref || (!picIds.has(ref) && !Object.hasOwn(portraits, ref) && !picture(ref))) { const d = {...config.dedication}; delete d.photo; config.dedication = d; }
+  }
   return {kind: 'tree', gone: list(raw.gone).map(i => str(i, 100)).filter(Boolean), people, first: null, title: '', families: 0, problems: loops ? [{text: 'Someone was written down as their own ancestor. That link was left out.', count: loops}] : [], trust: c.made === 1 || c.sample === true,
-    config: {...c, ...(c.settled && {settled: settledIn(c.settled, i => seen.has(i))}), heart: (typeof c.heart === 'string' ? [c.heart] : list(c.heart)).filter(i => seen.has(i)).slice(0, 2)}, photos: {portraits: Object.fromEntries(Object.entries(raw.photos?.portraits || {}).filter(([i, s]) => seen.has(i) && picture(s))), gallery}, book: list(raw.book).filter(b => b && typeof b === 'object'), story: Array.isArray(raw.story?.chapters) ? raw.story : null, journeys: raw.journeys?.journeys ? raw.journeys : null, voice: raw.voice || null, notes: [...new Map([...readAdded({notes: raw.notes}).notes, ...notes].map(n => [n.id, n])).values()]};
+    config, photos: {portraits, gallery}, book: list(raw.book).filter(b => b && typeof b === 'object'), story: Array.isArray(raw.story?.chapters) ? raw.story : null, journeys: raw.journeys?.journeys ? raw.journeys : null, voice: raw.voice || null, notes: [...new Map([...readAdded({notes: raw.notes}).notes, ...notes].map(n => [n.id, n])).values()]};
 }
 const inside = (html, id) => { const m = new RegExp('<script[^<>]*\\bid="?' + id + '"?[^<>]*>').exec(html); if (!m) return ''; const a = m.index + m[0].length, z = html.indexOf('</' + 'script>', a); return z < 0 ? '' : html.slice(a, z); };
 const WRONG = [[/\.(ftm|ftmb|ftmm)$/i, 'Family Tree Maker'], [/\.(rmgc|rmtree|rmgb)$/i, 'RootsMagic'], [/\.(fdb)$/i, 'Legacy Family Tree'], [/\.(gramps|gpkg)$/i, 'Gramps'], [/\.(paf|zdb|ftb|mftpkg|reunion\d*|familyfile\d*|aq)$/i, 'your family history program']];
 export async function openFile(file, o = {}) {
   if (!file.size) throw new ImportError('blank'); if (file.size > 7e8) throw new ImportError('huge');
   const wrong = WRONG.find(w => w[0].test(file.name || '')); let b = new Uint8Array(await file.arrayBuffer()), name = file.name || '';
-  if (isZip(b)) { const z = await unzip(b).catch(() => null); if (!z) throw new ImportError(wrong ? 'program' : 'zip', wrong?.[1]); b = z.bytes; name = z.name; }
+  if (isZip(b)) { const z = await unzip(b, undefined, undefined, o).catch(e => { if (o.signal?.aborted) throw new ImportError('stopped'); return null; }); if (!z) throw new ImportError(wrong ? 'program' : 'zip', wrong?.[1]); b = z.bytes; name = z.name; }
   const start = String.fromCharCode(...b.subarray(0, 400)), top = start.replace(/^\W*?(?=[{<\d])/, '').trimStart();
   if (/^%PDF|^\x89PNG|^GIF8|^\xFF\xD8|^RIFF|^....ftyp/s.test(start)) throw new ImportError('picture');
-  if (/^{/.test(top) || /\.json$/i.test(name)) { let raw; try { raw = JSON.parse((await decodeAll(b)).replace(/^\s+/, '')); } catch { throw new ImportError('broken-tree'); } return {...readTree(raw), file: name}; }
-  if (/^<(!doctype|html|\?xml|!--)/i.test(top)) { const html = await decodeAll(b), data = inside(html, 'tree-data'); if (!data) throw new ImportError(wrong ? 'program' : 'page', wrong?.[1]); let raw; try { raw = JSON.parse(data); } catch { throw new ImportError('broken-tree'); } const more = readAdded(inside(html, 'ui-added-people')); return {...readTree(raw, more.people, more.notes), gone: more.gone, file: name}; }
+  if (/^{/.test(top) || /\.json$/i.test(name)) { let raw; try { raw = JSON.parse((await decodeAll(b, o)).replace(/^\s+/, '')); } catch (e) { if (o.signal?.aborted) throw new ImportError('stopped'); throw new ImportError('broken-tree'); } return {...readTree(raw), file: name}; }
+  if (/^<(!doctype|html|\?xml|!--)/i.test(top)) { const html = await decodeAll(b, o).catch(e => { if (o.signal?.aborted) throw new ImportError('stopped'); throw e; }), data = inside(html, 'tree-data'); if (!data) throw new ImportError(wrong ? 'program' : 'page', wrong?.[1]); let raw; try { raw = JSON.parse(data); } catch { throw new ImportError('broken-tree'); } const more = readAdded(inside(html, 'ui-added-people')); return {...readTree(raw, more.people, more.notes), gone: more.gone, file: name}; }
   try { return {kind: 'gedcom', ...await parseGedcom(b, o), file: name}; } catch (e) { if (e.code === 'not-gedcom' && wrong) throw new ImportError('program', wrong[1]); throw e; }
 }
 

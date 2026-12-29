@@ -4,12 +4,19 @@ export const hash = s => { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < s.l
 const some = (n, base) => { let s = ''; for (let i = 0; i < n; i++) s += (Math.random() * base | 0).toString(36); return s; };
 // Ids are never made from a name, and never used twice, so an old copy can never point at the wrong person.
 export const addedId = () => 'added-' + some(14, 36), personId = (start = 'p') => start + (1 + Math.random() * 8 | 0) + some(11, 10);
-export const cleanAdded = r => r && typeof r === 'object' && typeof r.id === 'string' && /^added-[a-z0-9-]{1,90}$/.test(r.id) && typeof r.name === 'string' && r.name.trim() ? {
-  id: r.id, name: r.name.trim().slice(0, 80), sex: ['M', 'F', 'U'].includes(r.sex) ? r.sex : 'U',
-  parents: list(r.parents).filter(x => typeof x === 'string').slice(0, 2),
-  spouses: list(r.spouses).map(s => ({id: s?.id})).filter(s => typeof s.id === 'string').slice(0, 6)
-} : null;
-export const cleanNote = n => n && typeof n.id === 'string' && typeof n.text === 'string' && typeof n.from === 'string' ? {id: n.id.slice(0, 40), from: n.from.slice(0, 60), text: n.text.slice(0, 2000), date: String(n.date || '').slice(0, 40)} : null;
+const HIDDEN = /[\p{Bidi_Control}\p{Noncharacter_Code_Point}]/gu;
+const stripLine = (s, n) => String(s || '').replace(/\r\n?/g, '\n').replace(/\p{Cc}/gu, ' ').replace(HIDDEN, '').replace(/\s+/g, ' ').trim().slice(0, n);
+const stripText = (s, n) => String(s || '').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]/gu, ' ').replace(HIDDEN, '').slice(0, n);
+export const cleanAdded = r => {
+  if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !/^added-[a-z0-9-]{1,90}$/.test(r.id) || typeof r.name !== 'string') return null;
+  const name = stripLine(r.name, 80); if (!name) return null;
+  return {id: r.id, name, sex: ['M', 'F', 'U'].includes(r.sex) ? r.sex : 'U', parents: list(r.parents).filter(x => typeof x === 'string').slice(0, 2), spouses: list(r.spouses).map(s => ({id: s?.id})).filter(s => typeof s.id === 'string').slice(0, 6)};
+};
+export const cleanNote = n => {
+  if (!n || typeof n.id !== 'string' || typeof n.text !== 'string' || typeof n.from !== 'string') return null;
+  const id = stripLine(n.id, 40); if (!id) return null;
+  return {id, from: stripLine(n.from, 60), text: stripText(n.text, 2000), date: stripLine(n.date || '', 40)};
+};
 export const readAdded = s => { let d = s; if (typeof s === 'string') try { d = JSON.parse(s || 'null'); } catch { d = null; } return {notes: list(d?.notes).map(cleanNote).filter(Boolean), people: list(d?.people).map(cleanAdded).filter(Boolean), gone: list(d?.gone).filter(x => typeof x === 'string')}; };
 
 // Was this one taken out? A page writes only hashes of the notes that were left out of it, so an id never says anything about anybody

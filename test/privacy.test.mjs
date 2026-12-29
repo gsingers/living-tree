@@ -252,3 +252,75 @@ test('taking an address out does not turn a day, a trade or a child into a town,
     ['By 1921 they had moved to 9 Quarry Street, where they stayed until 1940.', 'By 1921 they had moved to a certain address, where they stayed until 1940.']
   ]) assert.equal(scrub(from), to);
 });
+
+test('guard honors config.shows for living names and familyFirst', () => {
+  const raw = {config: {shows: 'first'}, people: [{id: 'p1', name: 'Thornquist Maren', living: true, familyFirst: true}, {id: 'p2', name: 'Olaf Moss', birth: '1850', death: '1920'}]};
+  const f = guard(raw, {now});
+  assert.equal(f.raw.people[0].name, 'Maren');
+  assert.equal('familyFirst' in f.raw.people[0], false);
+  const l = guard({...raw, config: {shows: 'living'}}, {now});
+  assert.equal(l.raw.people[0].name, 'Living');
+  assert.equal('familyFirst' in l.raw.people[0], false);
+  const n = guard({people: raw.people}, {now});
+  assert.equal(n.raw.people[0].name, 'Thornquist Maren');
+  assert.equal(n.raw.people[0].familyFirst, true);
+  assert.equal(guard(f.raw, {now}).blanked.length, 0);
+  assert.equal(guard(l.raw, {now}).blanked.length, 0);
+});
+
+test('work.compose does not hash renamed non-added living IDs into config.settled', () => {
+  const raw = {config: {made: 1, shows: 'living'}, people: [{id: 'tess-moss-1988', name: 'Tess Moss', living: true, parents: ['old']}, {id: 'mariam-naccouzi-living', name: 'Mariam Naccouzi', living: true, parents: ['old']}, {id: 'old', name: 'Old Moss', birth: '1850', death: '1920', living: false}]};
+  const w = createWork(); w.begin(readTree(raw));
+  const out = w.compose().raw;
+  const settled = out.config.settled || {};
+  assert.equal(hash('tess-moss-1988') in settled, false);
+  assert.equal(hash('mariam-naccouzi-living') in settled, false);
+  // even in 'names' mode, non-added living slug IDs must not be hashed into settled
+  const w2 = createWork(); w2.begin(readTree({...raw, config: {made: 1, shows: 'names'}}));
+  const settled2 = w2.compose().raw.config.settled || {};
+  assert.equal(hash('tess-moss-1988') in settled2, false);
+  assert.equal(hash('mariam-naccouzi-living') in settled2, false);
+});
+
+test('config.dedication.photo rejects SVG data URLs, living IDs, and prototype keys', () => {
+  const svg = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', png = 'data:image/png;base64,iVBORw0KGgo=';
+  const base = {config: {heart: ['o'], made: 1}, people: [{...olaf, parents: [], spouses: []}, {...kid, id: 'tess-moss-1988', spouses: []}], photos: {portraits: {o: png, 'tess-moss-1988': png}, gallery: [{id: 'g-ok', src: png, people: ['o']}, {id: 'g-liv', src: png, people: ['tess-moss-1988']}]}};
+  for (const bad of [svg, 'tess-moss-1988', 'toString', 'constructor', 'missing']) {
+    const t = readTree({...base, config: {...base.config, dedication: {to: 'Family', photo: bad}}});
+    if (bad === svg || bad === 'toString' || bad === 'constructor' || bad === 'missing') assert.equal(t.config.dedication.photo, undefined, 'readTree must strip ' + bad);
+    const p = protect({...base, config: {...base.config, dedication: {to: 'Family', photo: bad}}}, {living: new Set(['tess-moss-1988'])});
+    assert.equal(p.raw.config.dedication.photo, undefined, 'protect must strip ' + bad);
+  }
+  const dropGal = protect({...base, config: {...base.config, dedication: {to: 'Family', photo: 'g-liv'}}}, {living: new Set(['tess-moss-1988'])});
+  assert.equal(dropGal.raw.config.dedication.photo, undefined);
+  for (const good of ['g-ok', 'o', png]) {
+    const t = readTree({...base, config: {...base.config, dedication: {to: 'Family', photo: good}}});
+    assert.equal(t.config.dedication.photo, good, 'readTree must keep ' + good);
+    const p = protect({...base, config: {...base.config, dedication: {to: 'Family', photo: good}}}, {living: new Set(['tess-moss-1988'])});
+    assert.equal(p.raw.config.dedication.photo, good, 'protect must keep ' + good);
+  }
+});
+
+test('protect thoroughly redacts custom journeys', () => {
+  const outsider = P('z', {name: 'Imogen Fenwick', birth: '1990'});
+  const raw = {
+    config: {heart: ['o']},
+    people: [{...olaf, parents: [], spouses: []}, {...kid, spouses: []}, outsider],
+    journeys: {
+      places: {a: {name: 'Cork', lat: 51, lon: -8}, b: {name: 'Boston', lat: 42, lon: -71}, c: {name: 'Quillon', lat: 10, lon: 20}},
+      births: [{id: 'o', place: 'Cork', lat: 51, lon: -8}],
+      journeys: [
+        {id: 'mixed', who: ['o', 'k'], path: ['a', 'c'], title: 'A trip', line: 'They went.'},
+        {id: 'over-title', who: ['o'], path: ['a', 'b'], title: 'Imogen moved in 2010', line: 'By boat.'},
+        {id: 'scrubbed', who: ['o'], path: ['a', 'b'], title: 'Westward', line: 'Write to a@example.org today.', note: 'Phone: +1 (555) 013-7788.', sources: [{title: 'Ship list', url: 'https://user:pass@example.com/list'}, {title: 'Clean', url: 'https://example.com/ok'}]}
+      ]
+    }
+  };
+  const living = new Set(['k', 'z']);
+  const out = protect(raw, {living, mode: 'living', now}).raw.journeys;
+  assert.deepEqual(out.journeys.map(j => j.id), ['scrubbed']);
+  assert.equal('c' in out.places, false);
+  assert.doesNotMatch(out.journeys[0].line, /@example\.org/);
+  assert.equal(out.journeys[0].note, undefined);
+  assert.deepEqual(out.journeys[0].sources, [{title: 'Ship list', url: ''}, {title: 'Clean', url: 'https://example.com/ok'}]);
+});
