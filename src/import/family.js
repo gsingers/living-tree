@@ -27,20 +27,32 @@ export function onlyThese(people, keep) { return people.filter(p => keep.has(p.i
 
 // Nobody can be their own ancestor. Where the file says so, the least likely link is let go. Gives how many were let go.
 export function breakLoops(people) {
-  const by = new Map(people.map(p => [p.id, p])), state = new Map(); let cut = 0;
+  const by = new Map(people.map(p => [p.id, p])); let cut = 0, dirty = false;
   const year = p => +(String(p.birth).match(/\d{4}/) || [0])[0];
-  for (const start of people) {
-    if (state.has(start.id)) continue; const path = [[start, 0]]; state.set(start.id, 1);
-    while (path.length) {
-      const top = path.at(-1), [p] = top; if (top[1] >= p.parents.length) { state.set(p.id, 2); path.pop(); continue; }
-      const id = p.parents[top[1]], q = by.get(id); if (!q) { top[1]++; continue; }
-      if (state.get(id) === 1) { // a loop: look along it for a parent born after the child
-        const ring = path.slice(path.findIndex(e => e[0] === q)).map(e => e[0]); let at = ring.length - 1; ring.forEach((c, i) => { const up = ring[i + 1] || q; if (year(c) && year(up) && year(up) > year(c)) at = i; });
-        const child = ring[at], up = ring[at + 1] || q; child.parents = child.parents.filter(i => i !== up.id); cut++; for (const e of path) state.delete(e[0].id); path.length = 0; path.push([start, 0]); state.set(start.id, 1); continue;
+  const pass = useYear => {
+    const state = new Map(), pos = new Map(), breaks = [];
+    for (const start of people) {
+      if (state.has(start.id)) continue;
+      const path = [[start, 0]]; state.set(start.id, 1); pos.set(start.id, 0);
+      while (path.length) {
+        const top = path.at(-1), [p] = top;
+        if (top[1] >= p.parents.length) { state.set(p.id, 2); pos.delete(p.id); path.pop(); while (breaks.length && breaks.at(-1) >= path.length) breaks.pop(); continue; }
+        const id = p.parents[top[1]], q = by.get(id); if (!q) { top[1]++; continue; }
+        if (state.get(id) === 1) {
+          const qIdx = pos.get(id), breakTop = breaks.length ? breaks.at(-1) : 0;
+          if (qIdx < breakTop) { dirty = true; top[1]++; continue; }
+          let at = path.length - 1 - qIdx;
+          if (useYear) for (let i = 0; i < path.length - qIdx; i++) { const c = path[qIdx + i][0], up = path[qIdx + i + 1]?.[0] || q; if (year(c) && year(up) && year(up) > year(c)) at = i; }
+          const cutIdx = qIdx + at, child = path[cutIdx][0], up = path[cutIdx + 1]?.[0] || q;
+          child.parents = child.parents.filter(i => i !== up.id); cut++;
+          if (cutIdx < path.length - 1) { breaks.push(cutIdx + 1); top[1]++; }
+          continue;
+        }
+        top[1]++; if (!state.has(id)) { state.set(id, 1); pos.set(id, path.length); path.push([q, 0]); }
       }
-      top[1]++; if (!state.has(id)) { state.set(id, 1); path.push([q, 0]); }
     }
-  }
+  };
+  pass(true); if (dirty) pass(false);
   return cut;
 }
 

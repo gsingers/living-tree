@@ -25,10 +25,11 @@ const KINDS = ['step', 'foster', 'guardian'];
 // A file written by hand may hold anything. These give back the right kind of thing, or nothing.
 const list = v => Array.isArray(v) ? v : [], object = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, text = v => typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
 const picture = s => typeof s === 'string' && /^data:image\//i.test(s), WORDS = ['name', 'birth', 'birthPlace', 'death', 'deathPlace', 'burial', 'bio'];
+const MAX_PEOPLE = 20000, MAX_SPOUSES = 20;
 function person(p) {
   const words = {}; for (const k of WORDS) words[k] = text(p[k]);
   return {...p, ...words, id: text(p.id), sex: ['M', 'F'].includes(p.sex) ? p.sex : 'U', loved: p.loved === true, familyFirst: p.familyFirst === true || undefined, via: object(p.via), living: typeof p.living === 'boolean' ? p.living : undefined, order: Number.isFinite(p.order) ? p.order : undefined, x: undefined, confidence: ['high', 'medium', 'low'].includes(p.confidence) ? p.confidence : 'high',
-    parents: [...new Set((Array.isArray(p.parents) ? p.parents : [p.parents]).map(text).filter(Boolean))], spouses: list(p.spouses).map(s => ({...object(s), id: text(s?.id ?? s), married: text(s?.married), place: text(s?.place), ended: s?.ended === true || undefined, wed: typeof s?.wed === 'boolean' ? s.wed : undefined})),
+    parents: [...new Set((Array.isArray(p.parents) ? p.parents : [p.parents]).map(text).filter(Boolean))].slice(0, 2), spouses: list(p.spouses).slice(0, MAX_SPOUSES).map(s => ({...object(s), id: text(s?.id ?? s), married: text(s?.married), place: text(s?.place), ended: s?.ended === true || undefined, wed: typeof s?.wed === 'boolean' ? s.wed : undefined})),
     sources: list(p.sources).filter(s => s && typeof s === 'object').map(s => ({...s, title: text(s.title), url: text(s.url)})), conflicts: list(p.conflicts).map(text).filter(Boolean)};
 }
 
@@ -38,9 +39,9 @@ export function prepare(raw) {
   const config = {title: 'The Living Tree', family: 'Our family', now: today, dedication: null, bookTitle: '', sample: false, ...given};
   for (const k of ['title', 'family', 'bookTitle']) config[k] = text(given[k]) || (k === 'title' ? 'The Living Tree' : k === 'family' && given[k] === undefined ? 'Our family' : ''); if (config.id !== undefined) config.id = text(config.id);
   if (!Number.isInteger(config.now) || config.now < 1000 || config.now > 2200) config.now = today;
-  const known = [], seenIds = new Set(); for (const p of list(raw.people)) { const q = p && typeof p === 'object' ? person(p) : null; if (q?.id && !seenIds.has(q.id)) { seenIds.add(q.id); known.push(q); } }
+  const known = [], seenIds = new Set(); for (const p of list(raw.people)) { if (known.length >= MAX_PEOPLE) break; const q = p && typeof p === 'object' ? person(p) : null; if (q?.id && !seenIds.has(q.id)) { seenIds.add(q.id); known.push(q); } }
   // The last guard, with the one rule the maker and the build use too. Of anyone who may be living, only the name and the family links go further than this.
-  const safe = guard({people: known, photos: {portraits: object(photos.portraits), gallery: list(photos.gallery).filter(g => g && typeof g === 'object')}, journeys: raw.journeys}, {now: config.now}), living = safe.living, people = safe.raw.people.map(person);
+  const safe = guard({config: {shows: given.shows}, people: known, photos: {portraits: object(photos.portraits), gallery: list(photos.gallery).filter(g => g && typeof g === 'object')}, journeys: raw.journeys}, {now: config.now}), living = safe.living, people = safe.raw.people.map(person);
   const by = new Map(people.map(p => [p.id, p]));
   for (const p of people) { p.parents = p.parents.filter(i => by.has(i) && i !== p.id).slice(0, 2); p.spouses = p.spouses.filter(s => by.has(s.id) && s.id !== p.id); }
   for (const p of people) for (const s of p.spouses) { const o = by.get(s.id); const z = o.spouses.find(z => z.id === p.id); if (!z) o.spouses.push({...s, id: p.id}); else { z.married ||= s.married; z.place ||= s.place; z.ended ||= s.ended; z.wed ??= s.wed; } }
@@ -73,11 +74,41 @@ export function prepare(raw) {
 
 // With no choice made, the heart is the couple with the most known family both above and below them.
 export function pickHeart(people, by = new Map(people.map(p => [p.id, p])), kids) {
+  if (!people.length) return [];
   if (!kids) { kids = new Map(); for (const p of people) for (const q of p.parents || []) (kids.get(q) || kids.set(q, []).get(q)).push(p.id); }
-  const count = (id, step) => { const seen = new Set(), todo = [id]; while (todo.length) for (const i of step(todo.pop())) if (by.has(i) && !seen.has(i)) { seen.add(i); todo.push(i); } return seen.size; };
-  const up = i => count(i, x => by.get(x).parents || []), down = i => count(i, x => kids.get(x) || []); let best = null, top = -1;
-  for (const p of people) { const mates = (p.spouses || []).map(s => s.id).filter(i => by.has(i)), d = down(p.id); if (!d && people.length > 2) continue; for (const m of mates.length ? mates : [null]) { const u = up(p.id) + (m ? up(m) : 0), s = Math.sqrt((u + 1) * (d + 1)) + (m ? .5 : 0); if (s > top) { top = s; best = m ? [p.id, m] : [p.id]; } } }
-  best ||= people[0] ? [people[0].id] : []; return best.sort((a, b) => (by.get(a).sex === 'M' ? 0 : 1) - (by.get(b).sex === 'M' ? 0 : 1));
+  const parentsOf = i => (by.get(i)?.parents || []).filter(j => by.has(j)), kidsOf = i => (kids.get(i) || []).filter(j => by.has(j));
+  const quick = step => {
+    const n = new Map(), active = new Set();
+    for (const p of people) {
+      if (n.has(p.id)) continue;
+      const stack = [[p.id, 0]]; active.add(p.id);
+      while (stack.length) {
+        const top = stack.at(-1), [i, k] = top, next = step(i);
+        if (k < next.length) { top[1]++; const j = next[k]; if (!n.has(j) && !active.has(j)) { active.add(j); stack.push([j, 0]); } }
+        else { active.delete(i); stack.pop(); n.set(i, Math.min(1e6, next.reduce((a, j) => a + 1 + (n.get(j) || 0), 0))); }
+      }
+    }
+    return n;
+  };
+  const U = quick(parentsOf), D = quick(kidsOf), cands = [], seen = new Set();
+  for (const p of people) {
+    const mates = (p.spouses || []).map(s => s.id).filter(i => by.has(i)), d = D.get(p.id) || 0;
+    if (!d && people.length > 2) continue;
+    for (const m of mates.length ? mates : [null]) {
+      const key = m && m < p.id ? m + '|' + p.id : p.id + '|' + (m || '');
+      if (seen.has(key)) continue; seen.add(key);
+      const u = (U.get(p.id) || 0) + (m ? U.get(m) || 0 : 0);
+      cands.push({ids: m ? [p.id, m] : [p.id], s: Math.sqrt((u + 1) * (d + 1)) + (m ? .5 : 0)});
+    }
+  }
+  cands.sort((a, b) => b.s - a.s);
+  const count = (ids, step) => { const s = new Set(), todo = [...ids]; while (todo.length) for (const i of step(todo.pop())) if (by.has(i) && !s.has(i)) { s.add(i); todo.push(i); } return s.size; };
+  let best = null, top = -1;
+  for (const c of cands.slice(0, 40)) {
+    const u = count(c.ids, parentsOf), d = count([c.ids[0]], kidsOf), s = Math.sqrt((u + 1) * (d + 1)) + (c.ids[1] ? .5 : 0);
+    if (s > top) { top = s; best = c.ids; }
+  }
+  best ||= [people[0].id]; return best.sort((a, b) => (by.get(a).sex === 'M' ? 0 : 1) - (by.get(b).sex === 'M' ? 0 : 1));
 }
 
 function readPage() { try { return JSON.parse(document.getElementById('tree-data')?.textContent || '{}'); } catch { return {}; } }

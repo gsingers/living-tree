@@ -13,7 +13,7 @@ export const canJoin = family.canAdd && SHOWS !== 'living';
 /** A frame that a website opens for one visit forgets everything (livingTreeFramed), so nothing is asked for there that could not be kept. alone: nobody has said that a website is around this page. */
 export const alone = !F && globalThis.livingTreeFramed !== true, forgets = !alone && typeof host?.save !== 'function';
 /** "Add yourself" keeps people on this device, which a frame of a website cannot do. */
-export const canKeep = !F && !forgets;
+export const canKeep = !F && !forgets && SHOWS !== 'living';
 /** May the tree itself be changed from here? Where the family adds to it and the website offers no way to save, the maker would only make another file, and that is not what "change" says. */
 export const canMake = !F || typeof host?.save === 'function';
 
@@ -75,6 +75,6 @@ const shown = u => [...document.images].some(i => i.src === u);
 /** An address inside this page for one photo. It is looked at again first: it must be a JPEG, and no larger than this app makes them. Past 80, the oldest that are not on the page now are let go. */
 export function photoUrl(media) {
   if (urls.has(media)) return urls.get(media); const k = turn++ % lanes.length; for (const [m, u] of here) { if (here.size < 80) break; if (!shown(u)) forget(m); }
-  const p = lanes[k].then(async () => { const got = await F.get(media); if (!(got?.size > 0 && got.size <= MOST.bytes)) throw new Error('size'); const b = new Uint8Array(await got.arrayBuffer()), j = jpeg(b); if (!j || !j.w || !j.h || Math.max(j.w, j.h) > MOST.side) throw new Error('kind'); const u = URL.createObjectURL(new Blob([b], {type: 'image/jpeg'})); if (urls.get(media) === p) here.set(media, u); return u; });
+  const p = lanes[k].then(async () => { const got = await F.get(media); if (!(got?.size > 0 && got.size <= MOST.bytes)) throw new Error('size'); const b = new Uint8Array(await got.arrayBuffer()), j = jpeg(b); if (!j || !j.w || !j.h || j.hidden || Math.max(j.w, j.h) > MOST.side) throw new Error('kind'); const u = URL.createObjectURL(new Blob([b], {type: 'image/jpeg'})); if (urls.get(media) === p) here.set(media, u); return u; });
   lanes[k] = p.catch(() => {}); urls.set(media, p); p.catch(() => { if (urls.get(media) === p) urls.delete(media); }); return p;
 }

@@ -25,3 +25,12 @@ test('the keyboard can scroll the book, a long journey and a half open card', ()
   const book = read('src/book.js'); for (const k of ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']) assert.match(book, new RegExp(k + ': ')); assert.match(book, /else move\(e\)/);
   assert.match(read('src/journeys/panel.js'), /line\.tabIndex=0/); assert.match(read('src/ui/panel.js'), /\['PageDown', 'End'\]/);
 });
+test('hardening checks: own portraits, standalone SHOWS, and pathname-scoped storage', () => {
+  assert.match(read('src/maker/steps.js'), /Object\.hasOwn\(s\.portraits/);
+  assert.match(read('src/maker/words.js'), /Object\.hasOwn\(s\.portraits/);
+  assert.match(read('src/book.js'), /isRaster|jpeg\|png\|webp\|gif\|avif/);
+  assert.match(read('src/family/state.js'), /canKeep\s*=\s*!F\s*&&\s*!forgets\s*&&\s*SHOWS\s*!==\s*'living'/);
+  assert.match(read('src/ui/store.js'), /location\.pathname/);
+  assert.match(read('src/ui/store.js'), /livingName/);
+  assert.match(read('src/ui/add.js'), /livingName/);
+});

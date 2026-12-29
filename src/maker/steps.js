@@ -2,7 +2,7 @@
 import {h, icon, btn, field, options, tick, chips, finder, files, plural, names, about, search} from './parts.js';
 import {isApplePhone} from '../silent.js';
 import {openFile} from '../import/open.js';
-import {livingName, shorten, LONGEST} from '../import/privacy.js';
+import {livingName, shorten, LONGEST, isRaster} from '../import/privacy.js';
 import {roots, branches, depth} from '../import/family.js';
 import {startForm, editor} from './people.js';
 import {shrink, portrait} from './picture.js';
@@ -126,7 +126,7 @@ export function yours(ctx) {
   const {work, root} = ctx, s = work.s, a = work.auto, type = (k, label) => v => work.set({[k]: v}, label, {key: k, quiet: true}), all = () => s.people.filter(p => work.shown.has(p.id)), dead = () => all().filter(p => !work.living.has(p.id)), alive = i => work.living.has(i);
   const face = async (id, f) => { try { const src = await portrait(root, f, work.nameOf(id)); if (src) work.set({portraits: {...work.s.portraits, [id]: src}}, 'the portrait of ' + work.nameOf(id)); } catch (e) { ctx.toast(e.message); } }, pictures = 'image/*';
   const add = async (list, kind = 'family', then) => { const got = []; let bad = ''; for (const f of list) { ctx.toast(list.length > 1 ? 'Getting photo ' + (got.length + 1) + ' of ' + list.length + ' ready' : 'Getting the photo ready', 60000); try { const p = await shrink(f); got.push({id: 'photo-' + Math.random().toString(36).slice(2, 10), ...p, caption: '', people: [], kind}); } catch (e) { bad = e.message; } } ctx.toast(bad, bad ? 9000 : 1); if (got.length) { const more = then?.(got[0].id) || {}; work.set({gallery: [...work.s.gallery, ...got], ...more}, got.length > 1 ? 'adding photos' : 'adding a photo'); } }; ctx.photos = add;
-  const pic = (id, patch, label, key) => work.set({gallery: work.s.gallery.map(g => g.id === id ? {...g, ...patch} : g)}, label, key ? {key: key + id, quiet: true} : {}), drop = id => work.set({gallery: work.s.gallery.filter(g => g.id !== id), book: work.s.book.map(b => ({...b, ...(b.photo === id && {photo: ''}), ...(b.photo2 === id && {photo2: ''})})), dedPhoto: s.dedPhoto === id ? '' : s.dedPhoto}, 'taking out a photo'), of = id => s.gallery.find(g => g.id === id)?.src || s.portraits[id] || (/^data:image/.test(id || '') ? id : '');
+  const pic = (id, patch, label, key) => work.set({gallery: work.s.gallery.map(g => g.id === id ? {...g, ...patch} : g)}, label, key ? {key: key + id, quiet: true} : {}), drop = id => work.set({gallery: work.s.gallery.filter(g => g.id !== id), book: work.s.book.map(b => ({...b, ...(b.photo === id && {photo: ''}), ...(b.photo2 === id && {photo2: ''})})), dedPhoto: s.dedPhoto === id ? '' : s.dedPhoto}, 'taking out a photo'), of = id => s.gallery.find(g => g.id === id)?.src || (Object.hasOwn(s.portraits, id) ? s.portraits[id] : '') || (isRaster(id) ? id : '');
   const leaf = (key, patch, label, typed) => /* typing does not draw the page again, so every button asks work.s for what was just typed */ work.set({book: work.s.book.map(b => b.key === key ? {...b, ...patch} : b)}, label, typed ? {key: typed + key, quiet: true} : {}), move = (k, d) => { const b = [...work.s.book], [p] = b.splice(k, 1); b.splice(k + d, 0, p); work.set({book: b}, 'moving a page'); }, pages = s.book.filter(b => !b.kind);
   const tag = i => work.who(i)?.name || 'Someone', album = s.gallery.filter(g => g.kind !== 'book');
   return page('Make it yours', 'Everything here is up to you. Leave out what you like. You can come back and change it later.',

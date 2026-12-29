@@ -1,12 +1,15 @@
 // People added by the family. Kept on this device, and inside any saved copy of the page.
 // This runs while the page loads, before the tree is drawn, so added people grow with everyone else.
 import {PEOPLE, BY_ID, CONFIG, addPerson} from '../data.js';
-import {openFamily} from '../family/state.js';
+import {openFamily, SHOWS} from '../family/state.js';
+import {livingName} from '../import/privacy.js';
 import {hash, addedId, cleanAdded, cleanNote, readAdded, mergeAdded, drawers, place} from '../import/added.js';
 
 // Each tree has its own drawer, so people added to one family never turn up in another.
 // OLD is the drawer of version 1.0.0. Families still open those pages, so it is read and never written.
-const HERE = hash(CONFIG.id ? 'id ' + CONFIG.id : 'people ' + PEOPLE.map(p => p.id).sort().join('\n')), KEY = 'living-tree.added.v3.' + HERE, OLD = 'living-tree.added.v2.' + HERE, TAG = 'ui-added-people', DATA = 'tree-data';
+const PATH_SCOPE = typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) && !globalThis.livingTreeHost ? '\npath ' + location.pathname : '';
+const HERE = hash((CONFIG.id ? 'id ' + CONFIG.id : 'people ' + PEOPLE.map(p => p.id).sort().join('\n')) + PATH_SCOPE), KEY = 'living-tree.added.v3.' + HERE, OLD = 'living-tree.added.v2.' + HERE, TAG = 'ui-added-people', DATA = 'tree-data';
+const shown = r => ({...r, name: livingName({name: r.name}, SHOWS)});
 const json = v => JSON.stringify(v).replace(/</g, '\\' + 'u003c'), esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); // so no name can ever close a tag
 
 export let remembers = true; // false when this browser will not keep things
@@ -28,10 +31,10 @@ const drawer = () => drawers(localStorage.getItem(OLD), localStorage.getItem(KEY
 (function load() {
   try { mine = drawer(); } catch { remembers = false; }
   const inside = readAdded(document.getElementById(TAG)?.textContent), all = mergeAdded(inside, mine), {placed, waiting} = place(all.people, i => BY_ID.has(i), CONFIG.settled);
-  for (const r of all.people) first.set(r.id, r); for (const r of placed) put(r); lost = waiting; capsule = all.notes; shut = inside.gone;
+  for (const r of all.people) first.set(r.id, shown(r)); for (const r of placed) put(r); lost = waiting; capsule = all.notes; shut = inside.gone;
 })();
 openFamily(); // what the family added on a website is laid over all of this, and is never kept here or in a saved copy
-function put(r) { records.push(r); if (!first.has(r.id)) first.set(r.id, r); return addPerson({...r, parents: [...r.parents], spouses: r.spouses.map(s => ({...s}))}); }
+function put(r) { const q = shown(r); records.push(q); if (!first.has(q.id)) first.set(q.id, q); return addPerson({...q, parents: [...q.parents], spouses: q.spouses.map(s => ({...s}))}); }
 // The same tree may be open in another tab, or in an older copy, so what is in the drawer now is read again and never written over.
 function keep() {
   try { const now = drawer(); mine = mergeAdded(now, {people: records.map(r => first.get(r.id) || r), gone: mine.gone, notes: capsule}); localStorage.setItem(KEY, JSON.stringify({v: 1, ...mine})); remembers = true; } catch { remembers = false; }
@@ -40,12 +43,12 @@ function keep() {
 
 // The time capsule: notes to family not born yet.
 export const notes = () => capsule.slice();
-export function addNote(from, text) { capsule.push(cleanNote({id: 'note-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), from, text, date: new Date().toLocaleDateString('en-US', {year: 'numeric', month: 'long', day: 'numeric'})})); return keep(); }
+export function addNote(from, text) { const n = cleanNote({id: 'note-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), from, text, date: new Date().toLocaleDateString('en-US', {year: 'numeric', month: 'long', day: 'numeric'})}); if (n) capsule.push(n); return keep(); }
 export function dropNote(id) { capsule = capsule.filter(n => n.id !== id); mine.gone.push(id); return keep(); }
 
 export const added = () => records.slice(), waiting = () => lost.slice(), gone = () => [...mine.gone.map(i => /^added-/.test(i) ? i : hash(i)), ...shut]; // waiting: kept on this device, but there is nobody in this copy for them to stand beside
 export function newId() { let id; do id = addedId(); while (BY_ID.has(id)); return id; }
-export function create(list) { const out = list.map(r => put(cleanAdded(r))); keep(); return out; }
+export function create(list) { const out = list.map(cleanAdded).filter(Boolean).map(put); keep(); return out; }
 export function alsoGoes(id) { // who would lose their only way back to the tree
   const left = records.filter(r => r.id !== id), mineIds = new Set(records.map(r => r.id)), ok = new Set(); let moved = true;
   const ends = r => [...r.parents, ...r.spouses.map(s => s.id)];

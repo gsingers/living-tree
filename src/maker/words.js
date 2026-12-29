@@ -35,7 +35,7 @@ const KEYS = ['title', 'year', 'photo', 'photo2', 'caption', 'quote', 'quote2', 
 // Gives {book, gallery, portraits: {id: src}, stories: {id: words}, known: people only used to recognise names, any, stay: {stories, faces, dates, alive, died, out, less: names; pages, photos, shy: numbers; first, title, film: true}}
 export function besides(s, t, to, living, {apart = [], title = ''} = {}) {
   const M = new Map(s.people.map(p => [p.id, p])), T = new Map(t.people.map(p => [p.id, p])), stay = {stories: [], faces: [], dates: [], alive: [], died: [], out: [], less: [], pages: 0, photos: 0, shy: 0, apart: apart.map(p => p.name)}, out = {book: [], gallery: [], portraits: {}, stories: {}, known: [], stay}, X = indexOf(s.people), Y = indexOf(t.people), name = i => plainName(T.get(i)?.name || '') || 'someone';
-  for (const [i, src] of Object.entries(t.photos?.portraits || {})) { const j = to.get(i), mine = s.portraits[j]; if (mine === src) continue; if (!j || mine || (M.has(j) && living.has(j))) stay.faces.push(name(i)); else out.portraits[j] = src; }
+  for (const [i, src] of Object.entries(t.photos?.portraits || {})) { const j = to.get(i), mine = Object.hasOwn(s.portraits, j) ? s.portraits[j] : undefined; if (mine === src) continue; if (!j || mine || (M.has(j) && living.has(j))) stay.faces.push(name(i)); else out.portraits[j] = src; }
   for (const p of t.people) {
     const j = to.get(p.id), q = M.get(j); if (!q) continue; const mine = String(q.bio || '').trim(), theirs = String(p.bio || '').trim();
     const called = plainName(q.name) || 'someone'; if (p.living === true && !living.has(j)) stay.alive.push(called); if (p.living === false && living.has(j)) stay.died.push(called);

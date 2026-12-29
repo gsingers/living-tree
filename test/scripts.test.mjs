@@ -18,6 +18,8 @@ test('nothing private about a living person is in the built page, however the fi
     photos: {portraits: {'maren-1988': jpg, old: jpg}, gallery: [{id: 'g', src: jpg, caption: 'Quillon', people: ['tess']}]}, story: {chapters: [{id: 'one', title: 'Two', lines: ['They met.'], focus: ['old', 'maren-1988'], see: {0: ['maren-1988']}}]}, journeys: {places: {}, journeys: [], births: [{id: 'tess', place: 'Quillon'}]}});
   assert.equal(status, 0); assert.doesNotMatch(part(html, 'tree-data'), /1988|Quillon|2011|nurse/); assert.deepEqual(tree.people.map(p => p.living), [false, true, true, true, true]); assert.equal(tree.people[0].bio, 'He kept bees.');
   const id = tree.people[1].id; assert.equal(tree.people[1].name, 'Maren Thornquist'); assert.deepEqual(tree.config.heart, ['old', id]); assert.deepEqual(tree.people[2].parents, ['old', id]); assert.deepEqual(tree.people[0].spouses, [{id}]); assert.deepEqual(tree.story.chapters[0].focus, ['old', id]); assert.deepEqual(tree.story.chapters[0].see, {0: [id]}); assert.deepEqual(Object.keys(tree.photos.portraits), ['old']);
+  for (const p of tree.people.slice(1)) assert.match(p.id, /^living-\d{12}$/, p.name + ' id must be randomized');
+  assert.doesNotMatch(part(html, 'tree-data'), /"tess"|"bo"|"cy"/);
   assert.match(stdout, /4 may be living/); assert.match(stdout, /2 photos were left out/);
 });
 test('the build names the words that a person should read again', () => {
@@ -27,7 +29,7 @@ test('the build names the words that a person should read again', () => {
 test('the example family goes in whole', () => {
   const to = path.join(dir, 'sample.html'), r = run('build.mjs', path.join(root, 'sample/tree.json'), to), was = JSON.parse(fs.readFileSync(path.join(root, 'sample/tree.json'), 'utf8')), now = JSON.parse(part(fs.readFileSync(to, 'utf8'), 'tree-data'));
   assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /left out|may be living/); assert.deepEqual(now.photos, was.photos); assert.deepEqual(now.book, was.book); assert.deepEqual(now.config, was.config);
-  for (const [i, p] of was.people.entries()) for (const k of ['id', 'name', 'birth', 'birthPlace', 'death', 'deathPlace', 'burial', 'bio']) assert.equal(now.people[i][k] || '', p[k] || '', p.id + ' ' + k);
+  for (const [i, p] of was.people.entries()) for (const k of ['id', 'name', 'birth', 'birthPlace', 'death', 'deathPlace', 'burial', 'bio']) k === 'id' && p.living ? assert.match(now.people[i][k], /^living-\d{12}$/, p.id) : assert.equal(now.people[i][k] || '', p[k] || '', p.id + ' ' + k);
 });
 test('words in the data never take the place of the program, and cannot end its script', () => {
   const bio = 'He signed his letters /*APP*/ and /*NOTICES*/ always. </script><b>$& $1', {html, tree} = build({people: [{id: 'a', name: 'Olaf Moss', birth: '1850', death: '1920', bio}]});
@@ -49,4 +51,38 @@ test('notes for the time capsule go into the page once, and cannot end their scr
 });
 test('the build keeps plain added ids, and what became of them', () => {
   const id = 'added-k3j9x2m4q812', {tree} = build({config: {settled: {ab1: id, cd2: 'tess-1990', ef3: 'gone'}}, people: [{id, name: 'Bo Moss', living: true}, {id: 'tess-1990', name: 'Tess Moss', living: true}]}); assert.equal(tree.people[0].id, id); assert.deepEqual(tree.config.settled, {ab1: id, cd2: tree.people[1].id, ef3: ''}); assert.doesNotMatch(JSON.stringify(tree), /1990/);
+});
+test('the built page uses SHA-256 CSP script hashes without unsafe-inline and escapes script tags case-insensitively', async () => {
+  const crypto = await import('node:crypto');
+  const {html} = build({people: [{id: 'a', name: 'Olaf Moss', birth: '1850', death: '1920', bio: '</SCRIPT><!--test-->'}]});
+  const csp = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)[1];
+  const scriptSrc = csp.match(/script-src\s+([^;]+)/)[1];
+  assert.doesNotMatch(scriptSrc, /unsafe-inline/);
+  const hashes = [...scriptSrc.matchAll(/'sha256-([^']+)'/g)].map(m => m[1]);
+  const execScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m => {
+    const t = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1]?.toLowerCase() || '';
+    return !t || t === 'module';
+  }).map(m => crypto.createHash('sha256').update(m[2], 'utf8').digest('base64'));
+  assert.deepEqual(hashes, execScripts);
+  const buildSrc = fs.readFileSync(path.join(root, 'scripts/build.mjs'), 'utf8');
+  assert.match(buildSrc, /\/<\\\/script\/gi/);
+  assert.match(buildSrc, /<!--/);
+});
+test('film.mjs rejects truncated m4a and zero-rate wav/m4a cleanly', () => {
+  const f = path.join(dir, 'film-tree.json'), v = path.join(dir, 'voices');
+  fs.mkdirSync(v, {recursive: true});
+  fs.writeFileSync(f, JSON.stringify({config: {heart: ['a']}, people: [{id: 'a', name: 'Olaf Moss', birth: '1850', death: '1920'}]}));
+  const lines = run('film.mjs', 'lines', f); assert.equal(lines.status, 0);
+  const key = lines.stdout.trim().split('\n')[0].split('\t')[0].replace(/\.m4a$/, '');
+  const tryVoice = (ext, buf) => {
+    fs.rmSync(v, {recursive: true, force: true}); fs.mkdirSync(v);
+    fs.writeFileSync(path.join(v, key + '.' + ext), buf);
+    const r = run('film.mjs', 'voice', f, v);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Could not tell how long/);
+    assert.doesNotMatch(r.stderr, /ERR_OUT_OF_RANGE/);
+  };
+  tryVoice('m4a', Buffer.from('0000mvhd\x00\x00'));
+  const zeroM4a = Buffer.alloc(40); zeroM4a.write('mvhd', 4, 'latin1'); tryVoice('m4a', zeroM4a);
+  const zeroWav = Buffer.alloc(44); zeroWav.write('RIFF', 0); zeroWav.write('WAVE', 8); zeroWav.write('fmt ', 12); zeroWav.writeUInt32LE(16, 16); zeroWav.write('data', 36); zeroWav.writeUInt32LE(0, 40); tryVoice('wav', zeroWav);
 });

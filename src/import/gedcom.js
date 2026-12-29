@@ -58,7 +58,7 @@ export async function parseGedcom(input, {onProgress = () => {}, signal, rest = 
   if (typeof input === 'string') text = input; else { bytes = input instanceof Uint8Array ? input : new Uint8Array(input); enc = await detect(bytes, rest); dec = decoderFor(enc.name); }
   const total = text !== null ? text.length : bytes.length, STEP = 1 << 18, trouble = new Map(), spare = new Map(), oops = (t, n = 1) => n && trouble.set(t, (trouble.get(t) || 0) + n);
   if (enc.bad && enc.name === 'utf-8') oops('Some letters in the file could not be read.', enc.bad);
-  const indi = [], fams = [], sour = new Map(), notes = new Map(), longNotes = new Set(); let head = null, cur = null, last = null, level = -1, stack = [], lines = 0, odd = 0;
+  const indi = [], fams = [], sour = new Map(), notes = new Map(), privNotes = new Map(), longNotes = new Set(); let head = null, cur = null, last = null, level = -1, stack = [], lines = 0, odd = 0;
 
   function line(s) {
     if (!s || !s.trim()) return; const m = LINE.exec(s); lines++;
@@ -79,24 +79,16 @@ export async function parseGedcom(input, {onProgress = () => {}, signal, rest = 
     if (!r.x && link(r.v)) r.x = link(r.v); const t = r.t; // some programs swap the two
     if (t === 'INDI') indi.push(person(r)); else if (t === 'FAM') fams.push(family(r));
     else if (t === 'SOUR') { const title = squash(plainText(val(r, 'TITL') || val(r, 'ABBR') || val(r, 'NAME'))).slice(0, 240); if (r.x && !secret(r)) sour.set(r.x, {title, url: webOf(val(r, 'WWW') || val(r, '_LINK') || val(r, 'PUBL'))}); }
-    else if (t === 'NOTE' || t === 'SNOTE') { if (r.x && !secret(r)) { const t = plainText(r.v); if (t.length > LONGEST) longNotes.add(r.x); notes.set(r.x, shorten(t)); } } else if (t === 'HEAD') head ||= r;
+    else if (t === 'NOTE' || t === 'SNOTE') { if (r.x) { const s = plainText(r.v); if (secret(r)) privNotes.set(r.x, shorten(s)); else { if (s.length > LONGEST) longNotes.add(r.x); notes.set(r.x, shorten(s)); } } } else if (t === 'HEAD') head ||= r;
   }
   function cites(n) { return all(n, 'SOUR').filter(s => !secret(s)).map(s => ({id: link(s.v), text: link(s.v) ? '' : squash(plainText(s.v)).slice(0, 240), page: squash(plainText(val(s, 'PAGE'))), sure: val(s, 'QUAY')})); }
   function person(r) {
     const names = all(r, 'NAME').map(readName), main = names.find(n => n.name) || {name: '', given: '', surname: ''}, x = {given: main.given, surname: main.surname, aka: otherNames(r, main), facts: [], other: [], otherKind: {}, note: [], cites: [...cites(r), ...all(r, 'NAME', 'BIRT', 'DEAT', 'BURI').flatMap(cites)]}, S = val(r, 'SEX')[0]?.toUpperCase();
     const ev = (...t) => all(r, ...t).filter(e => !secret(e) && !/^n$/i.test(e.v.trim())), births = ev('BIRT'), deaths = ev('DEAT'), bur = ev(...REST)[0], bap = ev('CHR', 'BAPM').find(e => dateOf(e)), b = births.find(dateOf) || births[0], d = deaths.find(dateOf) || deaths[0];
     const p = {id: '', name: main.name, sex: S === 'M' || S === 'F' ? S : 'U', birth: dateOf(b), birthPlace: births.map(placeOf).find(Boolean) || '', death: dateOf(d), deathPlace: deaths.map(placeOf).find(Boolean) || '', burial: bur ? [placeOf(bur), dateOf(bur)].filter(Boolean).join(', ') : '', parents: [], spouses: [], living: false, bio: '', confidence: 'high', sources: [], conflicts: [], x, ...(main.familyFirst && {familyFirst: true})}; leftOver(r);
-    // some programs write "still living" where the death should be. With a year in it ("living in 1850") it only proves that nobody wrote down a death
-    const when = e => [val(e, 'DATE'), val(kid(e, 'DATE'), 'PHRASE'), e.v, /^\(?(still )?(living|alive|private)\)?$/i.test(val(e, 'PLAC')) ? 'living' : ''].find(saysAlive) || (!year4(dateOf(e)) && all(e, 'NOTE').map(n => plainText(n.v).slice(0, 400)).find(t => /\b(still|is|was) (still )?(living|alive)\b/i.test(t))) || '', says = e => !!when(e), now = e => says(e) && !year4(when(e)), hidden = /^(living|private|alive)$/i.test(main.given) || /^(living|private)( person| individual)?$/i.test(main.name) || deaths.some(now) || births.some(now) || all(r, '_LIVING', 'LIVING', '_LVG').some(n => !/^(n|no|0|false)$/i.test(n.v.trim()));
-    // a bare "1 DEAT" with nothing beside it proves nothing, so it does not count
-    const alone = !all(r, 'FAMS').length, losses = ev('EVEN', 'FACT').filter(e => still(val(e, 'TYPE')) || stillNote(e.v)), grown = all(r, 'OCCU', 'EDUC', 'GRAD', 'RESI', 'CENS', 'PROP', 'RETI', 'EMIG', 'IMMI', 'NATU', 'MILI', '_MILT', '_MILI', '_MILITARY', 'CONF', 'ORDN', 'WILL', 'EMAIL', 'PHON').length > 0 || names.length > 0 && all(r, 'NAME').some(n => kid(n, '_MARNM')), still_ = alone && ([...births, ...deaths].some(e => [...all(e, 'TYPE', 'DATE', 'AGE'), ...all(kid(e, 'DATE'), 'PHRASE')].some(c => still(c.v)) || still(e.v) || all(e, 'NOTE').some(n => stillNote(plainText(n.v).slice(0, 200)))) || (!grown && losses.some(e => year4(dateOf(e)) && year4(dateOf(e)) === year4(p.birth))) || STILL.test(main.given)); // someone with a family of their own is the parent, not the baby
-    const kept = e => !year4(dateOf(e)) && graveKept([e.v, val(e, 'TYPE'), val(e, 'PLAC')].join('; ')) || all(e, 'NOTE').some(n => n.v.length < 60 && graveKept(plainText(n.v))); // a grave bought early
-    // a stillbirth with no date may be the child this person lost. They count as living, and the family is asked
-    if (still_) x.still = true; else if (alone && !grown && losses.some(e => !year4(dateOf(e)) || !year4(p.birth))) x.loss = true; x.dead = !hidden && (still_ || [...deaths.filter(e => !says(e)), ...all(r, ...REST).filter(e => !kept(e))].some(e => /^y/i.test(e.v.trim()) || e.k.some(c => (['DATE', 'PLAC', 'AGE', 'CAUS'].includes(c.t) && (/^\(?unknown\)?$/i.test(c.v.trim()) || !saysNothing(c.v)) && !(c.t === 'DATE' && /^(after|from|before|until) /.test(dateOf(e)))) || (c.t === 'ADDR' && placeOf(e)))) || all(r, 'PROB').some(dateOf));
-    if (secret(r)) x.says = 'private'; else if ((hidden && !x.dead) || all(r, 'NO').some(n => /DEAT/.test(n.v))) x.says = 'living';
+    const meta = {births, deaths, bur, rests: all(r, ...REST), probs: all(r, 'PROB'), noDeat: all(r, 'NO').some(n => /DEAT/.test(n.v)), isSecret: secret(r), nameHidden: /^(living|private|alive)$/i.test(main.given) || /^(living|private)( person| individual)?$/i.test(main.name), flagLiving: all(r, '_LIVING', 'LIVING', '_LVG').some(n => !/^(n|no|0|false)$/i.test(n.v.trim())), alone: !all(r, 'FAMS').length, losses: ev('EVEN', 'FACT').filter(e => still(val(e, 'TYPE')) || stillNote(e.v)), grown: all(r, 'OCCU', 'EDUC', 'GRAD', 'RESI', 'CENS', 'PROP', 'RETI', 'EMIG', 'IMMI', 'NATU', 'MILI', '_MILT', '_MILI', '_MILITARY', 'CONF', 'ORDN', 'WILL', 'EMAIL', 'PHON').length > 0 || names.length > 0 && all(r, 'NAME').some(n => kid(n, '_MARNM')), mainGiven: main.given};
     const seen = ev(...DATED).map(e => yearSpan(dateOf(e))?.max).filter(y => y > 0 && y < Infinity); if (seen.length) x.seen = Math.min(...seen);
-    if (bur && kept(bur) && !x.dead) p.burial = ''; // "after 1990" and "before 1990" are weighed later, beside the birth
-    if (!p.birth && bap) { const y = year4(dateOf(bap)); if (y) p.birth = 'about ' + y; } if (!p.death && bur && !kept(bur)) { const y = year4(dateOf(bur)); if (y) p.death = 'about ' + y; }
+    if (!p.birth && bap) { const y = year4(dateOf(bap)); if (y) p.birth = 'about ' + y; }
     if (x.aka.length) x.facts.push('Also recorded as ' + x.aka.slice(0, 6).join(', ') + '.');
     if (bap) x.facts.push(sentence(bap.t === 'CHR' ? 'Christened' : 'Baptized', dateOf(bap), placeOf(bap)));
     const jobs = [...new Set(ev('OCCU').map(e => squash(e.v)).filter(v => v && v.length < 80).map(lower))]; if (jobs.length) x.facts.push('Work in the records: ' + jobs.slice(0, 4).join(', ') + '.');
@@ -104,7 +96,22 @@ export async function parseGedcom(input, {onProgress = () => {}, signal, rest = 
     const other = (list, of, word) => { for (const e of list.slice(0, 6)) { const y = dateOf(e); if (year4(y) && year4(y) !== year4(of)) p.conflicts.push('Another record gives the ' + word + ' as ' + y + '.'); } }; other(births.filter(e => e !== b), p.birth, 'birth'); other(deaths.filter(e => e !== d), p.death, 'death');
     x.note = notesOf(r); for (const e of r.k.filter(e => NOTED.includes(e.t) && !secret(e) && !/^n$/i.test(e.v.trim())).sort((a, b) => ENDS.includes(a.t) - ENDS.includes(b.t)).slice(0, 60)) { if (e.t in TOLD) { const t = told(e); if (t) x.note.push(t); } if (e.t === 'DEAT') { const c = squash(plainText(val(e, 'CAUS'))).replace(/[.\s]+$/, ''); if (c && !saysNothing(c) && !/^y$/i.test(c)) x.note.push('Cause of death: ' + c.slice(0, 400) + '.'); } x.note.push(...notesOf(e)); }
     const famc = all(r, 'FAMC').map(f => ({id: link(f.v), how: kindOf(val(f, 'PEDI'))})).filter(f => f.id); for (const f of ev('ADOP').flatMap(e => all(e, 'FAMC'))) { const id = link(f.v), by = val(f, 'ADOP').toUpperCase(); if (!id) continue; const at = famc.find(c => c.id === id) || famc[famc.push({id, how: ''}) - 1]; if (by === 'HUSB' || by === 'WIFE') at[by] = true; else at.how = 'adopted'; }
-    return {xref: r.x, p, famc, fams: all(r, 'FAMS').map(f => link(f.v)).filter(Boolean)};
+    return {xref: r.x, p, meta, famc, fams: all(r, 'FAMS').map(f => link(f.v)).filter(Boolean)};
+  }
+  const resolveNote = n => { const id = link(n.v); return id ? (notes.get(id) ?? privNotes.get(id) ?? '') : plainText(n.v); };
+  function decideDeath({p, meta}) {
+    const x = p.x, {births, deaths, bur, rests, probs, noDeat, isSecret, nameHidden, flagLiving, alone, losses, grown, mainGiven} = meta;
+    // some programs write "still living" where the death should be. With a year in it ("living in 1850") it only proves that nobody wrote down a death
+    const when = e => [val(e, 'DATE'), val(kid(e, 'DATE'), 'PHRASE'), e.v, /^\(?(still )?(living|alive|private)\)?$/i.test(val(e, 'PLAC')) ? 'living' : ''].find(saysAlive) || (!year4(dateOf(e)) && all(e, 'NOTE', 'SNOTE').map(n => resolveNote(n).slice(0, 400)).find(t => /\b(still|is|was) (still )?(living|alive)\b/i.test(t))) || '', says = e => !!when(e), now = e => says(e) && !year4(when(e)), hidden = nameHidden || deaths.some(now) || births.some(now) || flagLiving;
+    // a bare "1 DEAT" with nothing beside it proves nothing, so it does not count
+    const still_ = alone && ([...births, ...deaths].some(e => [...all(e, 'TYPE', 'DATE', 'AGE'), ...all(kid(e, 'DATE'), 'PHRASE')].some(c => still(c.v)) || still(e.v) || all(e, 'NOTE', 'SNOTE').some(n => stillNote(resolveNote(n).slice(0, 200)))) || (!grown && losses.some(e => year4(dateOf(e)) && year4(dateOf(e)) === year4(p.birth))) || STILL.test(mainGiven)); // someone with a family of their own is the parent, not the baby
+    const kept = e => (!year4(dateOf(e)) && graveKept([e.v, val(e, 'TYPE'), val(e, 'PLAC')].join('; '))) || all(e, 'NOTE', 'SNOTE').some(n => graveKept(resolveNote(n).slice(0, 400))); // a grave bought early
+    // a stillbirth with no date may be the child this person lost. They count as living, and the family is asked
+    if (still_) x.still = true; else if (alone && !grown && losses.some(e => !year4(dateOf(e)) || !year4(p.birth))) x.loss = true;
+    x.dead = !hidden && (still_ || [...deaths.filter(e => !says(e)), ...rests.filter(e => !kept(e))].some(e => /^y/i.test(e.v.trim()) || e.k.some(c => (['DATE', 'PLAC', 'AGE', 'CAUS'].includes(c.t) && (/^\(?unknown\)?$/i.test(c.v.trim()) || !saysNothing(c.v)) && !(c.t === 'DATE' && /^(after|from|before|until) /.test(dateOf(e)))) || (c.t === 'ADDR' && placeOf(e)))) || probs.some(dateOf));
+    if (isSecret) x.says = 'private'; else if ((hidden && !x.dead) || noDeat) x.says = 'living';
+    if (bur && kept(bur) && !x.dead) p.burial = ''; // "after 1990" and "before 1990" are weighed later, beside the birth
+    if (!p.death && bur && !kept(bur)) { const y = year4(dateOf(bur)); if (y) p.death = 'about ' + y; }
   }
   function family(r) {
     const open = (...t) => all(r, ...t).filter(e => !secret(e) && !/^n$/i.test(e.v.trim())), says = open('EVEN', 'FACT').map(e => val(e, 'TYPE') || e.v), w = open('MARR').filter(e => !UNWED.test(val(e, 'TYPE') + ' ' + e.v)), m = w.find(dateOf) || w[0], d = [...open('DIV', 'ANUL'), ...open('EVEN', 'FACT').filter(e => APART.test(val(e, 'TYPE') || e.v))]; leftOver(r);
@@ -126,6 +133,7 @@ export async function parseGedcom(input, {onProgress = () => {}, signal, rest = 
 
   // ---- join everyone up, with a pause now and then so the page stays awake ----
   let turn = 0; const pause = async () => { if (Date.now() - clock < 14) return; await rest(); if (signal?.aborted) throw new ImportError('stopped'); clock = Date.now(); };
+  for (const r of indi) { if (!(++turn & 511)) await pause(); decideDeath(r); delete r.meta; } privNotes.clear();
   const by = new Map(), people = []; let n = 0;
   for (const r of indi) {
     if (!(++turn & 511)) await pause(); const twin = r.xref && by.get(r.xref); if (twin) { oops('Two people had the same number in the file.'); if (twin.p.name === r.p.name && (!r.p.birth || !twin.p.birth || r.p.birth === twin.p.birth)) { for (const k of ['birth', 'birthPlace', 'death', 'deathPlace', 'burial']) twin.p[k] ||= r.p[k]; twin.p.x.dead ||= r.p.x.dead; twin.p.x.says ||= r.p.x.says; twin.fams.push(...r.fams); twin.famc.push(...r.famc); r.p = null; continue; } }

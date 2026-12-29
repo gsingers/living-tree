@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {checkNote, lay, hiddenSince, shortName, contacts, privateIn, jpeg, goodName, MOST} from '../src/family/rules.js';
 import {storyKeeper} from '../src/import/privacy.js';
-import {hash, addedId} from '../src/import/added.js';
+import {hash, addedId, cleanAdded, cleanNote} from '../src/import/added.js';
 
 const T = 'tree-one', N = (kind, more) => ({v: 1, tree: T, kind, by: 'Maren', ...more}), mem = (person, more) => N('memory', {person, called: 'Nan', text: 'She sang.', ...more}), pic = more => N('photo', {person: 'nan', called: 'Nan', media: 'a'.repeat(32), w: 1200, h: 800, bytes: 9000, type: 'image/jpeg', caption: '', ...more});
 const A = 'added-' + 'a'.repeat(14), B = 'added-' + 'b'.repeat(14), C = 'added-' + 'c'.repeat(14), who = (id, more) => N('person', {id, name: 'Tansy Hill', sex: 'F', parents: ['mum'], partner: '', ...more});
@@ -79,6 +79,23 @@ test('the writer is asked to look again at phone numbers, addresses and names of
 test('a JPEG is looked into: its size, and whether it says more than the picture', () => {
   const seg = (m, ...b) => [0xff, m, 0, b.length + 2, ...b], size = seg(0xc0, 8, 3, 32, 7, 208, 3, 1, 17, 0), make = (...s) => Uint8Array.from([0xff, 0xd8, ...s.flat(), 0xff, 0xda, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(jpeg(make(seg(0xe0, 1, 2), size)), {w: 2000, h: 800, hidden: false}); assert.equal(jpeg(make(seg(0xe1, 69, 120), size)).hidden, true); assert.equal(jpeg(make(seg(0xfe, 65), size)).hidden, true); for (const b of [null, new Uint8Array(0), Uint8Array.from('<svg onload=x>  ', c => c.charCodeAt(0)), make(), Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])]) assert.equal(jpeg(b), null);
+  // segments after SOF0 and before SOS must also be scanned, including APP2 (0xe2) and APP14 (0xee)
+  for (const m of [0xe1, 0xe2, 0xed, 0xee, 0xef, 0xfe]) {
+    assert.equal(jpeg(make(size, seg(m, 65, 66))).hidden, true, 'after SOF0 marker 0x' + m.toString(16));
+    assert.equal(jpeg(make(seg(m, 65, 66), size)).hidden, true, 'before SOF0 marker 0x' + m.toString(16));
+  }
+  assert.equal(jpeg(make(size, seg(0xe0, 1, 2))).hidden, false);
+  assert.equal(jpeg(make(size, seg(0xe2, ...Buffer.from('ICC_PROFILE\0\x01\x01xx')))).hidden, false);
+  assert.equal(jpeg(make(size, seg(0xee, ...Buffer.from('Adobe\0\x64\0\0\0\0\0')))).hidden, false);
+});
+test('photoUrl rejects JPEGs with hidden metadata, and standalone cleaners strip bidi/control chars', () => {
+  const state = fs.readFileSync(new URL('../src/family/state.js', import.meta.url), 'utf8');
+  assert.match(state, /!j\s*\|\|\s*!j\.w\s*\|\|\s*!j\.h\s*\|\|\s*j\.hidden/);
+  const rlo = String.fromCodePoint(0x202e), bel = String.fromCodePoint(7);
+  assert.equal(cleanAdded({id: 'added-abcdefghijkl', name: 'Eva' + rlo + bel + ' Moss', sex: 'F', parents: ['p1']}).name, 'Eva Moss');
+  assert.equal(cleanAdded({id: 'added-abcdefghijkl', name: rlo + bel, sex: 'F', parents: ['p1']}), null);
+  const n = cleanNote({id: 'note-1' + rlo, from: 'Al' + rlo + 'ex', text: 'Hi' + rlo + bel + '\nthere', date: '2026' + bel});
+  assert.deepEqual(n, {id: 'note-1', from: 'Alex', text: 'Hi \nthere', date: '2026'});
 });
 test('the page only reads livingTreeHost.family, and sends nothing by itself', () => {
   const all = fs.readdirSync(new URL('../src', import.meta.url), {recursive: true}).map(f => f.replaceAll('\\', '/')).filter(f => f.endsWith('.js')), read = f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'); for (const f of all) { const s = read(f); if (f !== 'journeys/geo.js') assert.doesNotMatch(s, /postMessage\(/, f); /* that one speaks to its own worker */ assert.doesNotMatch(s, /(window|globalThis)\.(parent|top)\b|frameElement/, f); }
