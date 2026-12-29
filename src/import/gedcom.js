@@ -129,11 +129,11 @@ export async function parseGedcom(input, {onProgress = () => {}, signal, rest = 
   }
   line(tail); if (cur) keep(cur); cur = last = null; stack = [];
   if (!indi.length) throw new ImportError(head ? 'empty' : 'not-gedcom');
-  for (const r of indi) { decideDeath(r); delete r.meta; } privNotes.clear();
   oops('Some lines were broken. They were joined to the line above.', odd);
 
   // ---- join everyone up, with a pause now and then so the page stays awake ----
   let turn = 0; const pause = async () => { if (Date.now() - clock < 14) return; await rest(); if (signal?.aborted) throw new ImportError('stopped'); clock = Date.now(); };
+  for (const r of indi) { if (!(++turn & 511)) await pause(); decideDeath(r); delete r.meta; } privNotes.clear();
   const by = new Map(), people = []; let n = 0;
   for (const r of indi) {
     if (!(++turn & 511)) await pause(); const twin = r.xref && by.get(r.xref); if (twin) { oops('Two people had the same number in the file.'); if (twin.p.name === r.p.name && (!r.p.birth || !twin.p.birth || r.p.birth === twin.p.birth)) { for (const k of ['birth', 'birthPlace', 'death', 'deathPlace', 'burial']) twin.p[k] ||= r.p[k]; twin.p.x.dead ||= r.p.x.dead; twin.p.x.says ||= r.p.x.says; twin.fams.push(...r.fams); twin.famc.push(...r.famc); r.p = null; continue; } }
