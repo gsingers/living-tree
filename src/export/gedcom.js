@@ -221,12 +221,12 @@ const factsOf = (p, living) => squash([p.birth, p.death, p.birthPlace, p.deathPl
 // Where a tree holds only a part of the names of the living, only that part can be found in the words.
 function cleaned(raw, title) {
   const {living} = guard(raw), {config, shows, people} = readTree(raw, title);
-  const {raw: safe, renamed, titles, named} = protect({config, people}, {living, mode: shows, longest: Infinity});
+  const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
   const keeper = storyKeeper(people, living);
   safe.people.forEach((p, i) => { if (!p.living) p.sources = cleanSources(people[i], keeper); });
   const retitled = !!config.title && shows !== 'names' && titles.includes('title');
   return {
-    safe, shows, keeper, retitled, named: named && shows !== 'names',
+    safe, shows, keeper, retitled,
     tidied: people.filter((p, i) => !living.has(p.id) && (wordsOf(p) !== wordsOf(safe.people[i]) || factsOf(p, living) !== factsOf(safe.people[i], living))).map(nameOf),
     title: retitled ? '' : config.title,
     before: people,
@@ -243,12 +243,12 @@ export const toGedcom = (raw, options) => exportGedcom(raw, options).ged;
 /**
  * The same, and it tells more: {ged, living: how many may be living, tidied: names of those whose words had something private taken out,
  * memories: how many were left out, as nothing in them could stay, title: safe to use as the name of the file}.
- * named: the words may still hold a first name of somebody living.
+ * named: the tree hides names of the living, and nobody can be sure that none is left in the words.
  * retitled: the title may name somebody living, so another one is in the file.
  * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
  */
 export function exportGedcom(raw, {title, memories = []} = {}) {
-  const {safe, shows, keeper, tidied, retitled, named, title: safeTitle, living, before} = cleaned(raw, title);
+  const {safe, shows, keeper, tidied, retitled, title: safeTitle, living, before} = cleaned(raw, title);
   const treeTitle = safeTitle || 'The Living Tree';
   const people = safe.people;
   const byId = new Map(people.map(p => [p.id, p]));
@@ -512,7 +512,7 @@ export function exportGedcom(raw, {title, memories = []} = {}) {
   }
 
   out.push('0 TRLR');
-  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], memories: left, title: treeTitle, retitled, named};
+  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], memories: left, title: treeTitle, retitled, named: shows !== 'names' && living.size > 0 && notes.length + sours.length > 0};
 }
 
 /** What to tell whoever saves the file, or ''. @param {{tidied: string[], memories: number, retitled: boolean, named?: boolean}} result */

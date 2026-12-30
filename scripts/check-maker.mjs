@@ -146,7 +146,7 @@ try {
       await t.open(at + '/tree/', 'explore'); t.is(await t.tab.evaluate(() => __app.data.BY_ID.has('added-kept0000000000')), 'somebody who was added before is lost');
       await t.tab.evaluate(() => __app.ui.openAdd()); await t.tab.type('.ui-panel input', 'Wren Fernsby'); await t.press('She'); await t.press('Next'); await nap(500); await t.press('They are not here yet. Add them'); await nap(400); await t.press('Back').catch(() => {}); await nap(300);
       const ged = await fromHelp(t); t.is(ged.includes('1 NAME Pip'), 'somebody who was added is not in the GEDCOM file'); t.is(/^0 @N1@ NOTE/m.test(ged), 'the stories are not in the GEDCOM file');
-      await t.open(at + '/few-names/', 'explore'); const few = await fromHelp(t); t.is(/^0 @N1@ NOTE/m.test(few), 'the stories are not in the GEDCOM file of a page that hides names');
+      await t.open(at + '/few-names/', 'explore'); const few = await fromHelp(t); t.is(/^0 @N1@ NOTE/m.test(few), 'the stories are not in the GEDCOM file of a page that hides names'); await t.see('Please read the file before you share it');
     } finally { site.closeAllConnections(); site.close(); }
   });
 } finally { await Promise.race([chrome.close(), nap(20000).then(() => chrome.process()?.kill('SIGKILL'))]).catch(() => {}); fs.rmSync(dir, {recursive: true, force: true}); }

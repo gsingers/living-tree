@@ -1,5 +1,5 @@
 // The family's own words when a newer file or a second copy comes in: what is theirs, what a file wrote, and what a relative's copy has that this tree does not. Pure.
-import {cutUp, plainName, livingName} from '../import/privacy.js';
+import {cutUp, findLiving, plainName, livingName} from '../import/privacy.js';
 import {flat, named} from '../import/same.js';
 import {indexOf, tie} from '../import/family.js';
 import {personId, hash} from '../import/added.js';
@@ -62,7 +62,7 @@ export function besides(s, t, to, living, {apart = [], title = '', joined = fals
   if (t.config?.title && t.config.title !== title && !/^(The .+ Tree|Our Living Tree)$/.test(t.config.title)) stay.title = true; if (t.story && JSON.stringify(t.story) !== JSON.stringify(s.base?.story || null)) stay.film = true;
   out.any = out.book.length + out.gallery.length + Object.keys(out.portraits).length + Object.keys(out.stories).length;
   // new words may name people who are only in the copy, or who have another name there. They are never written, only recognised
-  if (out.any || joined) { const used = new Set([...M.keys(), ...to.values()]), own = new Map(), at = i => to.get(i) || own.get(i), list = t.people.filter(p => p.living !== false && named(p) && (!to.has(p.id) || (M.has(to.get(p.id)) && flat(p.name) !== flat(M.get(to.get(p.id)).name)))); for (const p of list) if (!to.has(p.id)) { let id = p.id; while (used.has(id)) id = personId(); used.add(id); own.set(p.id, id); }
+  if (out.any || joined) { const used = new Set([...M.keys(), ...to.values()]), own = new Map(), at = i => to.get(i) || own.get(i), alive = findLiving(t.people, {trust: t.trust}), list = t.people.filter(p => p.living !== false && alive.has(p.id) && named(p) && (!to.has(p.id) || (M.has(to.get(p.id)) && flat(p.name) !== flat(M.get(to.get(p.id)).name)))); for (const p of list) if (!to.has(p.id)) { let id = p.id; while (used.has(id)) id = personId(); used.add(id); own.set(p.id, id); }
     out.known = list.map(p => ({...p, id: own.get(p.id) || personId(), living: true, bio: '', parents: p.parents.map(at).filter(Boolean), spouses: p.spouses.map(m => ({id: at(m.id)})).filter(m => m.id)})); }
   return out;
 }

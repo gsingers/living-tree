@@ -542,21 +542,27 @@ export function scrub(s, contactOnly = false, folk) {
         .trim();
 }
 // A place is history, but the number of a house in the last 110 years may be somebody's home. It goes when the town is still there to tell where it was.
-const noHouse = s => {
+const WITH_DAY = /^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b\s*/i;
+const onStreet = t =>
+  STREETS.some(([r]) => {
+    r.lastIndex = 0;
+    return r.test(t);
+  });
+// "12 Mar 1950 Oak Hill Cemetery" starts with a day, and "1950 Oak Hill Cemetery" with the year of the date beside it. Neither is the number of a house
+const undated = (t, date) => {
+  const y = /^\d{4}(?=\s)/.exec(t)?.[0];
+  return y && String(date || '').includes(y) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, '');
+};
+const noHouse = (s, date) => {
   const whole = scrub(s, true),
     a = whole.split(/\s*,\s*/),
     kept = a.filter(
       (t, i) =>
         !(
           a.slice(i + 1).some(u => /\p{L}/u.test(u)) &&
-          /^\d{1,5}[a-z]?\s+\p{L}/iu.test(t) &&
-          !/^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}$/i.test(t) && // a day, not a house
+          /^\d{1,5}[a-z]?\s+\p{L}/iu.test(undated(t, date)) &&
           !/^\d+\s+(miles?|km|acres?|islands?|palms)\b/i.test(t) &&
-          (!i ||
-            STREETS.some(([r]) => {
-              r.lastIndex = 0;
-              return r.test(t);
-            }))
+          (!i || onStreet(t))
         )
     );
   return kept.length < a.length ? kept.join(', ') : whole;
@@ -1233,6 +1239,17 @@ export function sanitizeHistory(raw) {
   return count ? out : undefined;
 }
 
+// "12 Mar 1950, private hospital": the day stays when the words beside it are left out
+const diedOn = s => {
+  if (saysNothing(s)) return '';
+  const sure = saysAlive(s)
+    ? s
+        .split(/\s*,\s*/)
+        .filter(t => !saysAlive(t))
+        .join(', ')
+    : s;
+  return sure === s || /\d{4}/.test(sure) ? scrub(sure, true) : '';
+};
 // Makes the tree that may leave the maker. It writes only the fields listed here, so nothing else from the file can slip through.
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
@@ -1282,7 +1299,7 @@ export function protect(
         heart: list(c.heart).map(to)
       },
       people: people.map(p => {
-        const place = (s, date) => (recent(p, date, now) ? noHouse(s) : scrub(s, true)),
+        const place = (s, date) => (recent(p, date, now) ? noHouse(s, date) : scrub(s, true)),
           links = {
             parents: p.parents.map(to),
             spouses: p.spouses.map(s =>
@@ -1327,7 +1344,7 @@ export function protect(
           sex: p.sex,
           birth: scrub(p.birth, true),
           birthPlace: place(p.birthPlace, p.birth),
-          death: saysAlive(p.death) || saysNothing(p.death) ? '' : scrub(p.death, true),
+          death: diedOn(p.death),
           deathPlace: place(p.deathPlace, p.death),
           burial: place(p.burial, p.death),
           ...links,

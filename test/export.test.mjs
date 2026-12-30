@@ -608,6 +608,20 @@ test('the numbers of a memorial, an image group and a book stay in a source', ()
   const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources: titles.map(title => ({title}))}]}); for (const t of titles) assert.ok(out.ged.includes('1 TITL ' + t + '\r\n'), t); assert.deepEqual(out.tidied, []);
 });
 
-test('a first name that is still in a story is told', () => {
-  const raw = kin('living'); raw.people[0].bio = 'She taught Zed to sing. She sang.'; assert.match(leftOut(exportGedcom(raw)), /may still/); raw.people[0].bio = 'She sang.'; assert.doesNotMatch(leftOut(exportGedcom(raw)), /may still/);
+test('whoever saves the file of a tree that hides names is asked to read it', () => {
+  const bare = shows => { const raw = kin(shows); Object.assign(raw.people[0], {bio: '', sources: [], conflicts: []}); return raw; }, asked = (raw, more) => /Please read the file/.test(leftOut(exportGedcom(raw, more)));
+  for (const more of [{bio: 'She sang.'}, {sources: [{title: 'Talk with Zed'}]}, {conflicts: ['Zed says 1879']}]) { const raw = bare('living'); Object.assign(raw.people[0], more); assert.ok(asked(raw), JSON.stringify(more)); }
+  const page = guard(bare('living')).raw; assert.ok(asked(page, {memories: [memory]})); assert.ok(!asked(page), 'there are no words in it');
+  assert.ok(!asked(kin('names')), 'the names are shown anyway'); const dead = kin('first'); dead.people.length = 1; assert.ok(!asked(dead), 'nobody is living');
+});
+
+test('the day of a death stays when the words beside it are left out', () => {
+  const of = death => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death, living: false}]});
+  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); assert.match(of('still living in 1950'), /1 DEAT Y/);
+});
+
+test('a burial that starts with a date keeps the date and the cemetery, and a house stays out', () => {
+  const of = burial => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, burial}]});
+  for (const b of ['12 Mar 1950 Oak Hill Cemetery, Leeds', '1950 Kaldvik churchyard, Norway']) assert.ok(of(b).includes(b), b);
+  for (const b of ['1950 Elm Road, Leeds', '12 Mar 1950 9 Elm Road, Leeds', '1433 Kaldvik churchyard, Norway']) assert.ok(!of(b).includes(b), b);
 });
