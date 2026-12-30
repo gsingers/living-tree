@@ -105,3 +105,7 @@ test('somebody whom an older page added later keeps their place', () => {
 test('whom an older page takes out is gone at every address', () => {
   kept.clear(); put(plain, {people: [wren, kit]}); const b = open('/b/'); b.write(b.read()); put(plain, {people: [kit], gone: [wren.id]}); assert.deepEqual(names(b.read()), ['Kit Moss']);
 });
+
+test('whom an older page took out stays where somebody was added beside them, also before the old drawer was brought over', () => {
+  put(plain, {gone: [wren.id]}); for (const saving of [false, true]) { kept.delete(scoped('/x/')); put(scoped('/x/'), {people: [wren, {...kit, parents: [wren.id]}]}); const d = open('/x/').read({saving}); assert.deepEqual(names(d), ['Kit Moss', 'Wren Moss']); assert.deepEqual(d.people.find(p => p.id === kit.id).parents, [wren.id]); }
+});

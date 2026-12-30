@@ -617,7 +617,7 @@ test('whoever saves the file of a tree that hides names is asked to read it', ()
 
 test('the day of a death stays when the words beside it are left out', () => {
   const of = death => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death, living: false}]});
-  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); for (const d of ['1950, lives lost at sea', '1950 Private in the army', '1950 (private hospital)']) assert.match(of(d), /2 DATE 1950\r/, d); assert.match(of('12 Mar 1950 in a private hospital'), /2 DATE 12 MAR 1950\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); for (const d of ['still living in 1950', 'still living, 1920', 'alive, March 1905', 'last known alive, 1910 census', '1920, still living', '1910, lives in Leeds', '1920, private, lives with son']) assert.match(of(d), /1 DEAT Y/, d);
+  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); for (const d of ['1950, lives lost at sea', '1950 Private in the army', '1950 (private hospital)']) assert.match(of(d), /2 DATE 1950\r/, d); assert.match(of('12 Mar 1950 in a private hospital'), /2 DATE 12 MAR 1950\r/); assert.match(of('about 1950 (private hospital)'), /2 DATE ABT 1950\r/); assert.match(of('between 1950 and 1952 in a private hospital'), /2 DATE BET 1950 AND 1952\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); for (const d of ['still living in 1950', 'still living, 1920', 'alive, March 1905', 'last known alive, 1910 census', '1920, still living', '1910, lives in Leeds', '1920, private, lives with son']) assert.match(of(d), /1 DEAT Y/, d);
 });
 
 test('a burial that starts with a date keeps the date and the cemetery, and a house stays out', () => {
@@ -629,4 +629,9 @@ test('a burial that starts with a date keeps the date and the cemetery, and a ho
 test('an address in the name of who wrote a memory stays out', () => {
   const by = who => toGedcom(kin('names'), {memories: [{...memory, by: who, note: {kind: 'memory', text: 'She sang.'}}]}).replace(/\r\n\d CONC /g, '');
   assert.doesNotMatch(by('wren@example.org'), /example|from/); assert.match(by('wren@example.org'), /Memory: She sang/); assert.match(by('Wren Hill'), /Memory from Wren Hill: She sang/);
+});
+
+test('a house number that looks like a year stays out of a place of birth, and a wedding day stays beside a number', () => {
+  const dead = {birth: '1930', death: '1999', living: false}, out = toGedcom({people: [{id: 'a', name: 'Ada Moss', ...dead, birthPlace: '1950 Church Hill, Leeds', spouses: [{id: 'b', married: 'License no 4431, 12 May 1955'}]}, {id: 'b', name: 'Bo Moss', ...dead}]});
+  assert.doesNotMatch(out, /Church Hill|4431/); assert.match(out, /1 MARR\r\n2 DATE 12 MAY 1955\r/);
 });

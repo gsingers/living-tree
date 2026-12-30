@@ -50,7 +50,7 @@ export function openDrawer(storage, name, path) {
       const first = before(s), was = first.people, taken = [...new Set([...readAdded(s.getItem(out)).gone, ...first.gone])], away = new Set(taken), shared = new Set(was.map(p => p.id)), all = [...was, ...mine.people, ...inside], ends = p => [...p.parents, ...p.spouses.map(x => x.id)], beside = new Set(all.filter(p => !away.has(p.id) && (!shared.has(p.id) || ends(p).every(i => away.has(i)))).flatMap(ends)); // of those who came from the old drawer, only who would have nobody left
       for (const i of beside) for (const p of all) if (p.id === i) for (const e of ends(p)) beside.add(e); // and whoever these stand beside, up to the tree
       const gone = saving ? [] : taken.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
-      return mergeAdded(moved(here) ? mine : mergeAdded(before(s), mine), {people: [], notes: [], gone});
+      return mergeAdded(moved(here) ? mine : mergeAdded({...first, gone: []}, mine), {people: [], notes: [], gone});
     },
     write(d) { const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (path) tell(s, list(d.gone)); }
   };

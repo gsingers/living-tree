@@ -549,16 +549,17 @@ const onStreet = t =>
     r.lastIndex = 0;
     return r.test(t);
   });
-// "12 Mar 1950 Oak Hill Cemetery" starts with a day, and "1950 Oak Hill Cemetery" with a year. Neither is the number of a house
-const undated = t => (/^(1[5-9]|20)\d\d\s/.test(t) && RESTING.test(t) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, ''));
-const noHouse = s => {
+// "12 Mar 1950 Oak Hill Cemetery" starts with a day, and "1950 Oak Hill Cemetery" with a year, when it is a burial. Neither is the number of a house
+const undated = (t, grave) =>
+  grave && /^(1[5-9]|20)\d\d\s/.test(t) && RESTING.test(t) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, '');
+const noHouse = (s, grave) => {
   const whole = scrub(s, true),
     a = whole.split(/\s*,\s*/),
     kept = a.filter(
       (t, i) =>
         !(
           a.slice(i + 1).some(u => /\p{L}/u.test(u)) &&
-          /^\d{1,5}[a-z]?\s+\p{L}/iu.test(undated(t)) &&
+          /^\d{1,5}[a-z]?\s+\p{L}/iu.test(undated(t, grave)) &&
           !/^\d+\s+(miles?|km|acres?|islands?|palms)\b/i.test(t) &&
           (!i || onStreet(t))
         )
@@ -1238,7 +1239,14 @@ export function sanitizeHistory(raw) {
 }
 
 // "12 Mar 1950, private hospital": the day stays when the words beside it are left out. But a year in which somebody was alive is no day of death
-const STARTS = new RegExp('^(?:\\d{1,2}\\s+)?(?:' + MONTHS + '\\s+)?' + YEAR, 'i');
+const ONE = '(?:\\d{1,2}\\s+)?(?:' + MONTHS + '\\s+)?' + YEAR,
+  STARTS = new RegExp('^(?:between\\s+' + ONE + '\\s+and\\s+' + ONE + '|(?:(?:about|before|after)\\s+)?' + ONE + ')', 'i'),
+  ANY_DAY = new RegExp('(?<![\\w-])' + ONE, 'i');
+// a number beside the day of a wedding goes, and the day stays
+const wedOn = s => {
+  const t = scrub(s, true);
+  return /\d{4}/.test(t) ? t : ANY_DAY.exec(s)?.[0] || t;
+};
 const diedOn = s => {
   if (saysNothing(s) || saysAlive(s.replace(/\bprivate\b|\blives lost\b/gi, ''))) return '';
   if (!saysAlive(s)) return scrub(s, true);
@@ -1297,7 +1305,7 @@ export function protect(
         heart: list(c.heart).map(to)
       },
       people: people.map(p => {
-        const place = (s, date) => (recent(p, date, now) ? noHouse(s) : scrub(s, true)),
+        const place = (s, date, grave = false) => (recent(p, date, now) ? noHouse(s, grave) : scrub(s, true)),
           links = {
             parents: p.parents.map(to),
             spouses: p.spouses.map(s =>
@@ -1305,7 +1313,7 @@ export function protect(
                 ? {id: to(s.id)}
                 : {
                     id: s.id,
-                    ...(s.married && {married: scrub(s.married, true)}),
+                    ...(s.married && {married: wedOn(s.married)}),
                     ...(s.place && {place: place(s.place, s.married)}),
                     ...(s.ended === true && {ended: true}),
                     ...(typeof s.wed === 'boolean' && {wed: s.wed})
@@ -1344,7 +1352,7 @@ export function protect(
           birthPlace: place(p.birthPlace, p.birth),
           death: diedOn(p.death),
           deathPlace: place(p.deathPlace, p.death),
-          burial: place(p.burial, p.death),
+          burial: place(p.burial, p.death, true),
           ...links,
           ...viaIn(p, i => !living.has(i) && by.has(i)),
           ...(first && {familyFirst: true}),
