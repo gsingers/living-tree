@@ -33,7 +33,7 @@ const KEYS = ['title', 'year', 'photo', 'photo2', 'caption', 'quote', 'quote2', 
 // What cannot clash may come along: new pages of the book, new photos, and a portrait or a story for somebody who has none. Everything else stays in the copy, and is named, so nobody throws that file away.
 // alive: living there and not here, died: the other way round, out: taken out there, less: some of their words are not there. Nothing is changed by itself, but a relative may have put something right.
 // Gives {book, gallery, portraits: {id: src}, stories: {id: words}, known: people only used to recognise names, any, stay: {stories, faces, dates, alive, died, out, less: names; pages, photos, shy: numbers; first, title, film: true}}
-export function besides(s, t, to, living, {apart = [], title = ''} = {}) {
+export function besides(s, t, to, living, {apart = [], title = '', joined = false} = {}) {
   const M = new Map(s.people.map(p => [p.id, p])), T = new Map(t.people.map(p => [p.id, p])), stay = {stories: [], faces: [], dates: [], alive: [], died: [], out: [], less: [], pages: 0, photos: 0, shy: 0, apart: apart.map(p => p.name)}, out = {book: [], gallery: [], portraits: {}, stories: {}, from: {}, known: [], stay}, X = indexOf(s.people), Y = indexOf(t.people), name = i => plainName(T.get(i)?.name || '') || 'someone';
   for (const [i, src] of Object.entries(t.photos?.portraits || {})) { const j = to.get(i), mine = Object.hasOwn(s.portraits, j) ? s.portraits[j] : undefined; if (mine === src) continue; if (!j || mine || (M.has(j) && living.has(j))) stay.faces.push(name(i)); else out.portraits[j] = src; }
   for (const p of t.people) {
@@ -62,7 +62,7 @@ export function besides(s, t, to, living, {apart = [], title = ''} = {}) {
   if (t.config?.title && t.config.title !== title && !/^(The .+ Tree|Our Living Tree)$/.test(t.config.title)) stay.title = true; if (t.story && JSON.stringify(t.story) !== JSON.stringify(s.base?.story || null)) stay.film = true;
   out.any = out.book.length + out.gallery.length + Object.keys(out.portraits).length + Object.keys(out.stories).length;
   // new words may name people who are only in the copy, or who have another name there. They are never written, only recognised
-  if (out.any) { const used = new Set([...M.keys(), ...to.values()]), own = new Map(), at = i => to.get(i) || own.get(i), list = t.people.filter(p => p.living !== false && named(p) && (!to.has(p.id) || (M.has(to.get(p.id)) && flat(p.name) !== flat(M.get(to.get(p.id)).name)))); for (const p of list) if (!to.has(p.id)) { let id = p.id; while (used.has(id)) id = personId(); used.add(id); own.set(p.id, id); }
+  if (out.any || joined) { const used = new Set([...M.keys(), ...to.values()]), own = new Map(), at = i => to.get(i) || own.get(i), list = t.people.filter(p => p.living !== false && named(p) && (!to.has(p.id) || (M.has(to.get(p.id)) && flat(p.name) !== flat(M.get(to.get(p.id)).name)))); for (const p of list) if (!to.has(p.id)) { let id = p.id; while (used.has(id)) id = personId(); used.add(id); own.set(p.id, id); }
     out.known = list.map(p => ({...p, id: own.get(p.id) || personId(), living: true, bio: '', parents: p.parents.map(at).filter(Boolean), spouses: p.spouses.map(m => ({id: at(m.id)})).filter(m => m.id)})); }
   return out;
 }

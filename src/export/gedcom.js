@@ -221,13 +221,13 @@ function cleaned(raw, {title, typed}) {
   const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = cutWords(seen.config, seen.people) && (cutWords(config, seen.people) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
   const isSure = (p, text) => marks ? had.has(wordMark(text)) : !doubt.has(doubtMark(p.id, text)); // no marks: the names are whole, and the words are checked right here
   const people = all.map(p => living.has(p.id) ? p : keepWords(p, text => isSure(p, text)));
-  const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
+  const {raw: safe, renamed, titles, named} = protect({config, people}, {living, mode: shows, longest: Infinity});
   const keeper = storyKeeper(people, living);
   safe.people.forEach((p, i) => { if (!p.living) p.sources = cleanSources(people[i], keeper); });
   const namesWho = test => all.map((p, i) => [p, i]).filter(([p, i]) => !living.has(p.id) && test(p, i)).map(([p]) => nameOf(p));
   const retitled = !!config.title && ((shows !== 'names' && titles.includes('title')) || (!typed && !!marks && !had.has(titleMark(config.title))));
   return {
-    safe, shows, keeper, retitled,
+    safe, shows, keeper, retitled, named: named && shows !== 'names',
     nameless: !!marks,
     tidied: namesWho((_, i) => wordsOf(people[i]) !== wordsOf(safe.people[i]) || factsOf(people[i], living) !== factsOf(safe.people[i], living)),
     unchecked: namesWho((p, i) => wordsIn(p).length > wordsIn(people[i]).length),
@@ -246,12 +246,13 @@ export const toGedcom = (raw, options) => exportGedcom(raw, options).ged;
 /**
  * The same, and it tells more: {ged, living: how many may be living, tidied: names of those whose words had something private taken out,
  * unchecked: names of those whose words were left out, because this tree no longer knows the names of the living, memories: how many of them were left out for that, title: safe to use as the name of the file}.
+ * named: the words may still hold a first name of somebody living.
  * retitled: the title may name somebody living, so another one is in the file.
  * cut: the memories were written where only a part of the names of the living is shown, so they cannot be checked. typed: the title was given for this file just now.
  * @param {any} raw @param {{title?: string, memories?: any[], cut?: boolean, typed?: boolean}} [options]
  */
 export function exportGedcom(raw, {title, memories = [], cut = false, typed = false} = {}) {
-  const {safe, shows, keeper, nameless, tidied, unchecked, retitled, title: safeTitle, living, before} = cleaned(raw, {title, typed});
+  const {safe, shows, keeper, nameless, tidied, unchecked, retitled, named, title: safeTitle, living, before} = cleaned(raw, {title, typed});
   const treeTitle = safeTitle || 'The Living Tree';
   const people = safe.people;
   const byId = new Map(people.map(p => [p.id, p]));
@@ -516,11 +517,12 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
   }
 
   out.push('0 TRLR');
-  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], unchecked, memories: left, title: treeTitle, retitled};
+  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], unchecked, memories: left, title: treeTitle, retitled, named};
 }
 
-/** What to tell whoever saves the file, or ''. @param {{tidied: string[], unchecked: string[], memories: number, retitled: boolean}} result */
-export const leftOut = ({tidied, unchecked, memories, retitled}) => [
+/** What to tell whoever saves the file, or ''. @param {{tidied: string[], unchecked: string[], memories: number, retitled: boolean, named?: boolean}} result */
+export const leftOut = ({tidied, unchecked, memories, retitled, named}) => [
+  named && 'Some words may still name someone living. Please read the file before you share it.',
   (unchecked.length || memories) && 'Some stories, sources or memories are not in the file. They may speak of someone living.',
   retitled && 'The title of the tree is not in the file, as it may name someone living.',
   tidied.length && 'Something private was taken out of the words about ' + tidied.slice(0, 5).join(', ') + (tidied.length > 5 ? ' and ' + (tidied.length - 5) + ' more' : '') + '.'

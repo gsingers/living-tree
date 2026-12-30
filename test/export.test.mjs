@@ -554,7 +554,7 @@ const throughMaker = (raw, more) => protect({...raw, people: raw.people.map(p =>
 test('a tree with whole names is known from one without them', () => {
   const van = kin('first'); van.people[2] = {id: 'z', name: 'Nguyen Van An', familyFirst: true, living: true}; van.people[0].bio = 'Mr Nguyen Tuan is ill.';
   assert.deepEqual(exportGedcom(guard(van).raw).unchecked, ['Ada Moss']);
-  for (const name of ['', 'Bo']) { const raw = kin('first'); raw.people.push({id: 'u', name, living: true}); const out = exportGedcom(raw); assert.deepEqual(out.unchecked, []); assert.match(out.ged, /She kept bees\./); }
+  for (const name of ['']) { const raw = kin('first'); raw.people.push({id: 'u', name, living: true}); const out = exportGedcom(raw); assert.deepEqual(out.unchecked, []); assert.match(out.ged, /She kept bees\./); }
 });
 
 test('only the number of a film or a record is kept in a source, and a mailbox is found in any address', () => {
@@ -632,4 +632,13 @@ test('a changed day of death and a changed notable story are told', () => {
 test('the numbers of a memorial, an image group and a book stay in a source', () => {
   const titles = ['Find a Grave Memorial ID 123456789', 'FamilySearch, image group number 004512345, image 12', 'ISBN 9780141439518'];
   const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources: titles.map(title => ({title}))}]}); for (const t of titles) assert.ok(out.ged.includes('1 TITL ' + t + '\r\n'), t); assert.deepEqual(out.tidied, []);
+});
+
+test('one living person with a single name is enough to doubt a tree without marks', () => {
+  const raw = {config: {shows: 'first'}, people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, bio: 'A friend of Zed Vane. She sang.'}, {id: 'z', name: 'Zed', living: true}, {id: 't', name: 'Theo Quill', living: true}]};
+  const out = exportGedcom(raw); assert.doesNotMatch(out.ged, /Vane/); assert.deepEqual(out.unchecked, ['Ada Moss']);
+});
+
+test('a first name that is still in a story is told', () => {
+  const raw = kin('living'); raw.people[0].bio = 'She taught Zed to sing. She sang.'; assert.match(leftOut(exportGedcom(raw)), /may still/); raw.people[0].bio = 'She sang.'; assert.doesNotMatch(leftOut(exportGedcom(raw)), /may still/);
 });

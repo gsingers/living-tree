@@ -138,3 +138,17 @@ test('a copy with the full names brings trusted words, also into a tree without 
   w.join(treeOf([who('a', 'Ada Moss', DEAD), who('p1', 'Zed Quill', {living: true, parents: ['a']}), who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps.'})]));
   const out = exportGedcom(w.compose().raw); assert.match(out.ged, /She drew maps/); assert.deepEqual(out.unchecked, []);
 });
+
+test('no living name gets into a tree that hides it by way of a joined copy or a newer file', async () => {
+  // Zed is no close family of the people whose stories name him, so only his whole name gives him away
+  const mid = who('m', 'Ida Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a']}), low = who('l', 'Una Moss', {...DEAD, birth: '1930', death: '1999', parents: ['m']}), zed = name => who('p1', name, {living: true, parents: ['l']}), ada = who('a', 'Ada Moss', DEAD);
+  const w = createWork(); w.begin(treeOf([ada, mid, low, zed('Zed')], {shows: 'first', made: 1, words: []}));
+  w.join(treeOf([{...ada, parents: ['new-1234567890123']}, mid, low, zed('Zed Vane'), who('new-1234567890123', 'Cora Moss', {...DEAD, birth: '1850', death: '1910', bio: 'A friend of Zed Vane. She sang.'})]));
+  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.doesNotMatch(exportGedcom(w.compose().raw).ged, /Vane/);
+});
+
+test('a newer file does not bring back the name of somebody living who is not in it', async () => {
+  const file = note => ged('Ada /Moss/\n1 SEX F\n1 BIRT\n2 DATE 1880\n1 DEAT\n2 DATE 1950\n1 FAMS @F@' + (note && '\n1 NOTE ' + note), 'Ida /Moss/\n1 SEX F\n1 BIRT\n2 DATE 1905\n1 DEAT\n2 DATE 1980\n1 FAMC @F@\n1 FAMS @G@', 'Una /Moss/\n1 SEX F\n1 BIRT\n2 DATE 1930\n1 DEAT\n2 DATE 1999\n1 FAMC @G@\n0 @F@ FAM\n1 WIFE @I0@\n1 CHIL @I1@\n0 @G@ FAM\n1 WIFE @I1@\n1 CHIL @I2@');
+  const x = createWork(); x.begin(await file('')); const una = x.s.people.find(p => p.name === 'Una Moss').id; x.set({mode: 'first', notes: true, people: [...x.s.people, who('new-1234567890123', 'Zed Vane', {living: true, parents: [una]})]});
+  const y = createWork(); y.begin(readTree(structuredClone(x.compose().raw))); y.begin(await file('She once taught Zed Vane to sing.'), 'a newer file', {}, {same: true}); y.set({notes: true}); assert.ok(y.s.people.some(p => p.name === 'Zed')); assert.equal(y.s.cut, true); assert.ok(y.s.people.some(p => /Vane/.test(p.bio + JSON.stringify(p.x)))); assert.doesNotMatch(exportGedcom(y.compose().raw).ged, /Vane/);
+});

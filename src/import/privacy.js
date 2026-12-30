@@ -1253,10 +1253,10 @@ const sourceText = s => [flat(s?.title), flat(s?.url)].filter(Boolean).join(' ')
 /** Every text about this person that may speak of somebody else. @param {any} p @returns {string[]} */
 export const wordsIn = p =>
   [p.bio, ...list(p.conflicts), ...list(p.sources).map(sourceText), notableText(p.notable)].map(flat).filter(Boolean);
-// Names that were cut before there were marks: everybody who may be living has one word for a name
+// Names that may have been cut before there were marks: somebody who may be living has one word for a name
 export const looksCut = (names, shows) => {
   const real = names.map(n => flat(n)).filter(n => n && n !== 'Unknown');
-  return shows !== 'names' && real.length > 0 && real.every(n => !n.includes(' '));
+  return shows !== 'names' && real.some(n => !n.includes(' '));
 };
 // config.doubt is for a tree that has whole names: marks of texts that came from a copy without them. The person is part of the mark, as two people may have the same source.
 export const doubtMark = (id, s) => wordMark(id + ' ' + flat(s));
