@@ -69,3 +69,9 @@ test('a tree without an id of its own does not take from the old drawer, as anot
   kept.clear(); const name = 'people p1\np2'; put(V3 + hash(name), {people: [wren], notes: [note]}); const d = openDrawer(() => storage, name, '/jones/').read(); assert.deepEqual([d.people, d.notes], [[], []]);
   assert.deepEqual(names(openDrawer(() => storage, name, '').read()), ['Wren Moss']); // a file is as before
 });
+
+test('who was taken out at one address stays where somebody was added beside them', () => {
+  kept.clear(); put(plain, {people: [wren]}); const ada = {...kit, parents: [wren.id]}, b = open('/b/'); b.write({...b.read(), people: [wren, ada]});
+  const a = open('/a/'); a.write({people: [], notes: [], gone: [wren.id]}); const d = open('/b/').read();
+  assert.deepEqual(names(d), ['Kit Moss', 'Wren Moss']); assert.deepEqual(d.people.find(p => p.id === kit.id).parents, [wren.id]); assert.deepEqual(open('/c/').read().people, []);
+});
