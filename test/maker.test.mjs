@@ -64,3 +64,17 @@ test('a relative’s copy without the full names is doubted only for the words i
     w.join(treeOf([ada, cora], {shows: 'living', words: []})); assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); const out = said(w); assert.ok(out.includes('bees')); assert.ok(!out.includes('maps')); assert.deepEqual(out.at(-1), 'Cora Moss');
   }
 });
+
+test('a joined copy does not make the owner’s own words doubted later, and its words stay doubted', () => {
+  const cora = who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps.'}), kid = who('p7', 'Living', {living: true, parents: ['a']});
+  const w = createWork(); w.begin(treeOf(KIN())); w.join(treeOf([KIN()[0], cora, kid], {shows: 'living', words: []})); assert.deepEqual(said(w), ['bees', 'Quill', 'Cora Moss']); // Quill: his own name, which this tree shows
+  const again = createWork(); again.begin(readTree(structuredClone(w.compose().raw))); assert.deepEqual(said(again), ['bees', 'Quill', 'Cora Moss']);
+  again.set({people: again.s.people.map(p => ({...p, ...(p.bio && {bio: p.bio + ' She baked.'})}))}); const out = exportGedcom(again.compose().raw); assert.match(out.ged, /bees\. She baked/); assert.doesNotMatch(out.ged, /maps/); assert.deepEqual(out.unchecked, ['Cora Moss']);
+});
+
+test('a newer family file brings the names back, and only what was kept from the cut tree is doubted', async () => {
+  const file = note => ged('Ada /Moss/\n1 SEX F\n1 BIRT\n2 DATE 1880\n1 DEAT\n2 DATE 1950\n1 FAMS @F@\n1 NOTE ' + note, 'Theo /Moss/\n1 SEX M\n1 BIRT\n2 DATE 1990\n1 FAMC @F@\n0 @F@ FAM\n1 WIFE @I0@\n1 CHIL @I1@');
+  const w = createWork(); w.begin(await file('She kept bees.')); w.set({mode: 'first', notes: true}); const saved = w.compose().raw;
+  const again = createWork(); again.begin(readTree(structuredClone(saved))); again.begin(await file('She kept bees. She baked bread.'), 'a newer file', {}, {same: true}); again.set({notes: true}); assert.equal(again.s.cut, false);
+  const out = exportGedcom(again.compose().raw); assert.match(out.ged, /She baked bread/); assert.deepEqual(out.unchecked, []);
+});

@@ -550,6 +550,7 @@ const noHouse = s => {
         !(
           a.slice(i + 1).some(u => /\p{L}/u.test(u)) &&
           /^\d{1,5}[a-z]?\s+\p{L}/iu.test(t) &&
+          !/^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}$/i.test(t) && // a day, not a house
           !/^\d+\s+(miles?|km|acres?|islands?|palms)\b/i.test(t) &&
           (!i ||
             STREETS.some(([r]) => {
@@ -1254,13 +1255,27 @@ const sourceText = s => [flat(s?.title), flat(s?.url)].filter(Boolean).join(' ')
 /** Every text about this person that may speak of somebody else. @param {any} p @returns {string[]} */
 export const wordsIn = p =>
   [p.bio, ...list(p.conflicts), ...list(p.sources).map(sourceText), notableText(p.notable)].map(flat).filter(Boolean);
+// Names that were cut before there were marks: everybody who may be living has one word for a name
+export const looksCut = (names, shows) => {
+  const real = names.map(n => flat(n)).filter(n => n && n !== 'Unknown');
+  return shows !== 'names' && real.length > 0 && real.every(n => !n.includes(' '));
+};
+/** Whose words came from a copy without the full names, into a tree that has them. @param {any} config @param {any[]} people @returns {string[]} */
+export const doubted = (config, people) => {
+  const marks = new Set(list(config?.doubt));
+  return marks.size
+    ? list(people)
+        .filter(p => p && wordsIn(p).some(t => marks.has(wordMark(t))))
+        .map(p => p.id)
+    : [];
+};
 /** The same person, with only the words that pass. @param {any} p @param {(text: string) => boolean} ok */
 export const keepWords = (p, ok) => ({
   ...p,
   bio: ok(text(p.bio)) ? p.bio : '',
   conflicts: list(p.conflicts).filter(c => ok(text(c))),
   sources: list(p.sources).filter(s => ok(sourceText(s))),
-  ...(p.notable && {notable: ok(notableText(p.notable)) ? p.notable : undefined})
+  ...(p.notable && {notable: !notableText(p.notable) || ok(notableText(p.notable)) ? p.notable : undefined})
 });
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
@@ -1279,7 +1294,7 @@ export function protect(
     known = [],
     longest = LONGEST,
     cut: before = cutWords(raw.config) !== null,
-    doubt = [],
+    doubt = doubted(raw.config, raw.people),
     now = new Date().getFullYear()
   } = {}
 ) {
@@ -1593,16 +1608,16 @@ export function protect(
           ...(out.journeys?.journeys || []).flatMap(j => [j.title, j.line, j.note])
         ].filter(s => typeof s === 'string' && !s.startsWith('data:'));
   const titles = ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])));
-  if (before || doubt.length || (mode !== 'names' && living.size)) {
-    // whoever reads this tree later has no names to check with, so it says which words were checked while they were known
-    const had = new Set(cutWords(c)),
-      unsure = new Set(doubt.map(to)),
-      sure = (text, id) => (!before && !unsure.has(id)) || had.has(wordMark(text));
-    const texts = out.people.flatMap(p => (p.living ? [] : wordsIn(p).filter(t => sure(t, p.id))));
-    if (out.config.title && (before ? had.has(titleMark(out.config.title)) : !titles.includes('title') || mode === 'names'))
-      texts.push(TITLE + out.config.title);
-    out.config.words = [...new Set(texts.map(wordMark))];
-  }
+  // whoever reads this tree later has no names to check with, so it says which words were checked while they were known
+  const had = new Set(cutWords(c)),
+    unsure = new Set(doubt.map(to)),
+    sure = (text, id) => (!before && !unsure.has(id)) || had.has(wordMark(text)),
+    told = out.people.flatMap(p => (p.living ? [] : wordsIn(p).map(t => [wordMark(t), sure(t, p.id)]))),
+    marks = ok => [...new Set(told.filter(([, s]) => s === ok).map(([m]) => m))];
+  if (before || (mode !== 'names' && living.size)) {
+    const titled = out.config.title && (before ? had.has(titleMark(out.config.title)) : mode === 'names' || !titles.includes('title'));
+    out.config.words = [...marks(true), ...(titled ? [titleMark(out.config.title)] : [])];
+  } else if (marks(false).length) out.config.doubt = marks(false);
   return {
     raw: out,
     left,
@@ -1678,9 +1693,6 @@ export function guard(raw, {now} = {}) {
     ));
   const out = {
     ...raw,
-    ...(shows !== 'names' &&
-      !Array.isArray(raw.config.words) &&
-      (cutWords(raw.config) || people.some(p => L(p.id) && nameOf(p) !== text(p.name).trim())) && {config: {...raw.config, words: []}}), // from here on the names are cut
     people: people.map(p => {
       if (!L(p.id)) {
         const {via, notable: rawNotable, ...q} = p;
@@ -1745,6 +1757,23 @@ export function guard(raw, {now} = {}) {
           .map(j => (Array.isArray(j.who) ? {...j, who: j.who.filter(i => !L(i))} : j))
       })
     };
+  // from here on the names are cut. A mark stays only as long as its text, as it could be used to guess what the text was
+  const cut =
+    cutWords(raw.config) ||
+    (shows !== 'names' &&
+    (looksCut(
+      people.filter(p => L(p.id)).map(p => text(p.name)),
+      shows
+    ) ||
+      people.some(p => L(p.id) && nameOf(p) !== text(p.name).trim()))
+      ? []
+      : null);
+  if (cut || Array.isArray(raw.config?.doubt)) {
+    const here = new Set([...out.people.flatMap(p => (p.living ? [] : wordsIn(p).map(wordMark))), titleMark(raw.config.title)]);
+    out.config = {...raw.config};
+    for (const [k, v] of Object.entries({words: cut, doubt: raw.config.doubt}))
+      if (Array.isArray(v)) out.config[k] = v.filter(m => here.has(m));
+  }
   return {raw: out, living, blanked, photos};
 }
 const decode = u => {

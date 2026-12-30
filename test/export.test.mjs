@@ -9,7 +9,8 @@ import {fileURLToPath} from 'node:url';
 import {exportGedcom, leftOut, toGedcom} from '../src/export/gedcom.js';
 import {VERSION} from '../src/version.js';
 import {parseGedcom} from '../src/import/gedcom.js';
-import {findLiving, guard, protect} from '../src/import/privacy.js';
+import {prepare} from '../src/tree.js';
+import {findLiving, guard, protect, wordMark} from '../src/import/privacy.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'living-tree-export-'));
@@ -594,4 +595,25 @@ test('the words about a notable person follow the same rule', () => {
 test('a number written beside a wedding day stays out', () => {
   const dead = {birth: '1880', death: '1950', living: false}, out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', ...dead, spouses: [{id: 'b', married: 'June 1905, ring 555-123-4567 bo@example.org'}]}, {id: 'b', name: 'Bo Moss', ...dead}]});
   assert.match(out.ged, /1905/); assert.doesNotMatch(out.ged, /555|example/);
+});
+
+test('names that were cut before there were marks are noticed, and marks of words that are gone are not kept', () => {
+  const old = guard(kin('first')).raw; delete old.config.words; for (const raw of [old, prepare(old), guard(old).raw]) { const out = exportGedcom(raw); assert.doesNotMatch(out.ged, /Quill|bees/); assert.deepEqual(out.unchecked, ['Ada Moss']); }
+  const raw = kin('first'); raw.people.push({id: 'u', name: 'Una Moss', birth: '1890', death: '1960', living: false, conflicts: ['Another record gives the birth as 12 Mar 1885.']});
+  const made = throughMaker(raw), mark = wordMark('Another record gives the birth as 12 Mar 1885.'); assert.ok(made.config.words.includes(mark));
+  const later = structuredClone(made); Object.assign(later.people.find(p => p.id === 'u'), {living: true}); const safe = guard(later).raw; assert.ok(!safe.config.words.includes(mark)); assert.match(toGedcom(safe), /She kept bees/);
+});
+
+test('somebody who is only marked as notable keeps that, and a burial keeps its date', () => {
+  const raw = kin('first'); raw.people[0].notable = true; raw.people[0].burial = '12 Mar 1950, Kaldvik churchyard'; raw.people[1].burial = '';
+  const ged = toGedcom(throughMaker(raw)); assert.match(ged, /Notable person/); assert.match(ged, /12 Mar 1950, Kaldvik churchyard/);
+  raw.people[0].burial = '12 Mill Lane, Kaldvik'; assert.doesNotMatch(toGedcom(raw), /12 Mill/);
+});
+
+test('whatever is taken out of a memory or a place is told', () => {
+  const raw = kin('names'); raw.people[0].bio = ''; raw.people[0].sources = []; raw.people[0].conflicts = [];
+  const gone = exportGedcom(raw, {memories: [{...memory, note: {kind: 'memory', text: 'Theo Moss has her clock.'}}]}); assert.doesNotMatch(gone.ged, /clock/); assert.equal(gone.memories, 1); assert.notEqual(leftOut(gone), '');
+  const part = exportGedcom(raw, {memories: [{...memory, note: {kind: 'memory', text: 'She sang. Theo Moss has her clock.'}}]}); assert.match(part.ged, /She sang/); assert.deepEqual(part.tidied, ['Ada Moss']);
+  raw.people[0].burial = 'Kaldvik, call 555-123-4567'; assert.deepEqual(exportGedcom(raw).tidied, ['Ada Moss']);
+  raw.people[0].burial = 'Kaldvik'; assert.deepEqual(exportGedcom(raw).tidied, []);
 });

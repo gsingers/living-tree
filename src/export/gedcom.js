@@ -1,5 +1,5 @@
 // Exports a Living Tree as privacy-safe UTF-8 GEDCOM 5.5.1. Zero external dependencies.
-import {cutWords, guard, isSuffix, keepWords, protect, storyKeeper, titleMark, wordMark, wordsIn} from '../import/privacy.js';
+import {cutWords, guard, isSuffix, keepWords, looksCut, protect, storyKeeper, titleMark, wordMark, wordsIn} from '../import/privacy.js';
 import {yearSpan} from '../import/dates.js';
 import {writer} from '../family/note.js';
 import {VERSION} from '../version.js';
@@ -214,10 +214,12 @@ function readTree(raw, title) {
   };
 }
 
+const factsOf = (p, living) => squash([p.birth, p.birthPlace, p.deathPlace, p.burial, ...p.spouses.filter(s => !living.has(s.id)).flatMap(s => [s.married, s.place])].filter(Boolean).join(' '));
+
 // The same two steps as for a page: guard() says who may be living, and protect() takes them out of the words about everyone else.
 function cleaned(raw, {title, typed}) {
-  const {living} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = cutWords(config), had = new Set(marks);
-  const isSure = text => !marks || had.has(wordMark(text)); // no marks: the names are whole, and the words are checked right here
+  const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = cutWords(seen.config) && (cutWords(config) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
+  const isSure = text => marks ? had.has(wordMark(text)) : !doubt.has(wordMark(text)); // no marks: the names are whole, and the words are checked right here
   const people = all.map(p => living.has(p.id) ? p : keepWords(p, isSure));
   const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
   const keeper = storyKeeper(people, living);
@@ -227,7 +229,7 @@ function cleaned(raw, {title, typed}) {
   return {
     safe, shows, keeper, retitled,
     nameless: !!marks,
-    tidied: namesWho((_, i) => wordsOf(people[i]) !== wordsOf(safe.people[i])),
+    tidied: namesWho((_, i) => wordsOf(people[i]) !== wordsOf(safe.people[i]) || factsOf(people[i], living) !== factsOf(safe.people[i], living)),
     unchecked: namesWho((p, i) => wordsIn(p).length > wordsIn(people[i]).length),
     title: retitled ? '' : config.title,
     before: people,
@@ -351,7 +353,7 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
 
   // Group hosted family memories by deceased target person only.
   const memByPerson = new Map();
-  let left = 0;
+  let left = 0; const touched = new Set(tidied);
   for (const m of Array.isArray(memories) ? memories : []) {
     if (!m || typeof m !== 'object') continue;
     if (m.state !== undefined && m.state !== 'shown') continue;
@@ -360,8 +362,9 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
     const target = m.person || m.note?.person;
     if (!target || !byId.has(target) || isLiving(target)) continue;
     if (nameless || cut) { left++; continue; }
-    const body = keeper.tell(target, String(m.note?.text ?? m.text ?? '').replace(/\r\n|\r/g, '\n')).trim();
-    if (!body) continue;
+    const whole = String(m.note?.text ?? m.text ?? '').replace(/\r\n|\r/g, '\n').trim(), body = keeper.tell(target, whole).trim();
+    if (!body) { if (whole) left++; continue; }
+    if (squash(body) !== squash(whole)) touched.add(nameOf(byId.get(target)));
     const by = writer(squash(m.by ?? m.note?.by ?? ''), shows);
     const when = formatMemoryDate(m.at);
     const head = `Memory${by ? ' from ' + by : ''}${when ? ' (' + when + ')' : ''}: `;
@@ -513,12 +516,12 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
   }
 
   out.push('0 TRLR');
-  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied, unchecked, memories: left, title: treeTitle, retitled};
+  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], unchecked, memories: left, title: treeTitle, retitled};
 }
 
 /** What to tell whoever saves the file, or ''. @param {{tidied: string[], unchecked: string[], memories: number, retitled: boolean}} result */
 export const leftOut = ({tidied, unchecked, memories, retitled}) => [
-  (unchecked.length || memories) && 'Some stories, sources or memories are not in the file. They may speak of someone living whose name is not shown here.',
+  (unchecked.length || memories) && 'Some stories, sources or memories are not in the file. They may speak of someone living.',
   retitled && 'The title of the tree is not in the file, as it may name someone living.',
   tidied.length && 'Something private was taken out of the words about ' + tidied.slice(0, 5).join(', ') + (tidied.length > 5 ? ' and ' + (tidied.length - 5) + ' more' : '') + '.'
 ].filter(Boolean).join(' ');

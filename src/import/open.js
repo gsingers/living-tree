@@ -3,7 +3,7 @@ import {isZip, unzip, decodeAll} from './bytes.js';
 import {parseGedcom, ImportError} from './gedcom.js';
 import {breakLoops} from './family.js';
 import {plainDate} from './dates.js';
-import {viaIn, settledIn, isRaster} from './privacy.js';
+import {cutWords, looksCut, viaIn, settledIn, isRaster} from './privacy.js';
 import {readAdded} from './added.js';
 
 const str = (v, n = 400) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '', list = v => Array.isArray(v) ? v : [];
@@ -25,6 +25,7 @@ export function readTree(raw, more = null, notes = []) {
     const ref = typeof config.dedication.photo === 'string' ? config.dedication.photo : '';
     if (!ref || (!picIds.has(ref) && !Object.hasOwn(portraits, ref) && !picture(ref))) { const d = {...config.dedication}; delete d.photo; config.dedication = d; }
   }
+  if (!cutWords(config) && looksCut(people.filter(p => p.living !== false).map(p => p.name), config.shows || 'names')) config.words = [];
   return {kind: 'tree', gone: list(raw.gone).map(i => str(i, 100)).filter(Boolean), people, first: null, title: '', families: 0, problems: loops ? [{text: 'Someone was written down as their own ancestor. That link was left out.', count: loops}] : [], trust: c.made === 1 || c.sample === true,
     config, photos: {portraits, gallery}, book: list(raw.book).filter(b => b && typeof b === 'object'), story: Array.isArray(raw.story?.chapters) ? raw.story : null, journeys: raw.journeys?.journeys ? raw.journeys : null, voice: raw.voice || null, notes: [...new Map([...readAdded({notes: raw.notes}).notes, ...notes].map(n => [n.id, n])).values()]};
 }
