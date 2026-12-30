@@ -1258,14 +1258,20 @@ export const looksCut = (names, shows) => {
   const real = names.map(n => flat(n)).filter(n => n && n !== 'Unknown');
   return shows !== 'names' && real.length > 0 && real.every(n => !n.includes(' '));
 };
-/** Whose words came from a copy without the full names, into a tree that has them. @param {any} config @param {any[]} people @returns {string[]} */
+// config.doubt is for a tree that has whole names: marks of texts that came from a copy without them. The person is part of the mark, as two people may have the same source.
+export const doubtMark = (id, s) => wordMark(id + ' ' + flat(s));
+/** Whose words are doubted, and the marks of their other words, which are not. @param {any} config @param {any[]} people @returns {{ids: string[], fine: string[]}} */
 export const doubted = (config, people) => {
-  const marks = new Set(list(config?.doubt));
-  return marks.size
-    ? list(people)
-        .filter(p => p && wordsIn(p).some(t => marks.has(wordMark(t))))
-        .map(p => p.id)
-    : [];
+  const marks = new Set(list(config?.doubt)),
+    who = marks.size ? list(people).filter(p => p && wordsIn(p).some(t => marks.has(doubtMark(p.id, t)))) : [];
+  return {
+    ids: who.map(p => p.id),
+    fine: who.flatMap(p =>
+      wordsIn(p)
+        .filter(t => !marks.has(doubtMark(p.id, t)))
+        .map(wordMark)
+    )
+  };
 };
 /** The same person, with only the words that pass. @param {any} p @param {(text: string) => boolean} ok */
 export const keepWords = (p, ok) => ({
@@ -1292,7 +1298,7 @@ export function protect(
     known = [],
     longest = LONGEST,
     cut: before = cutWords(raw.config, raw.people) !== null,
-    doubt = doubted(raw.config, raw.people),
+    doubt = doubted(raw.config, raw.people).ids,
     now = new Date().getFullYear()
   } = {}
 ) {
@@ -1607,15 +1613,18 @@ export function protect(
         ].filter(s => typeof s === 'string' && !s.startsWith('data:'));
   const titles = ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])));
   // whoever reads this tree later has no names to check with, so it says which words were checked while they were known
-  const had = new Set(cutWords(c, people)),
+  const had = new Set([...(cutWords(c, people) || []), ...doubted(c, people).fine]),
     unsure = new Set(doubt.map(to)),
     sure = (text, id) => (!before && !unsure.has(id)) || had.has(wordMark(text)),
-    told = out.people.flatMap(p => (p.living ? [] : wordsIn(p).map(t => [wordMark(t), sure(t, p.id)]))),
-    marks = ok => [...new Set(told.filter(([, s]) => s === ok).map(([m]) => m))];
-  if (before || (mode !== 'names' && living.size)) {
+    told = out.people.flatMap(p => (p.living ? [] : wordsIn(p).map(text => ({id: p.id, text, sure: sure(text, p.id)})))),
+    unread = told.filter(t => !t.sure);
+  if (before || mode !== 'names') {
+    // also where nobody is living yet: somebody may be added
     const titled = out.config.title && (before ? had.has(titleMark(out.config.title)) : mode === 'names' || !titles.includes('title'));
-    out.config.words = [...marks(true), ...(titled ? [titleMark(out.config.title)] : [])];
-  } else if (marks(false).length) out.config.doubt = marks(false);
+    out.config.words = [
+      ...new Set([...told.filter(t => t.sure).map(t => wordMark(t.text)), ...(titled ? [titleMark(out.config.title)] : [])])
+    ];
+  } else if (unread.length) out.config.doubt = [...new Set(unread.map(t => doubtMark(t.id, t.text)))];
   return {
     raw: out,
     left,
@@ -1767,7 +1776,10 @@ export function guard(raw, {now} = {}) {
       ? []
       : null);
   if (cut || Array.isArray(raw.config?.doubt)) {
-    const here = new Set([...out.people.flatMap(p => (p.living ? [] : wordsIn(p).map(wordMark))), titleMark(raw.config.title)]);
+    const here = new Set([
+      ...out.people.flatMap(p => (p.living ? [] : wordsIn(p).flatMap(t => [wordMark(t), doubtMark(p.id, t)]))),
+      titleMark(raw.config.title)
+    ]);
     out.config = {...raw.config};
     for (const [k, v] of Object.entries({words: cut, doubt: raw.config.doubt}))
       if (Array.isArray(v)) out.config[k] = v.filter(m => here.has(m));

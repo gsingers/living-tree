@@ -34,8 +34,9 @@ export const drawers = (old, now) => mergeAdded(readAdded(old), readAdded(now));
 // Whoever is taken out of it is written down beside it, so they do not come back at another address of the same tree.
 export function openDrawer(storage, name, path) {
   const keys = id => ['living-tree.added.v2.' + id, 'living-tree.added.v3.' + id], [old, now] = keys(hash(path ? name + '\npath ' + path : name)), [oldPlain, plain] = keys(hash(name)), out = 'living-tree.removed.v1.' + hash(name);
+  const hasId = /^id /.test(name); // without an id, another family's tree may have the same name, and must not see these
   const moved = s => { try { return JSON.parse(s)?.moved === 1; } catch { return false; } };
-  const before = s => drawers(s.getItem(oldPlain), s.getItem(plain));
+  const before = s => !hasId ? readAdded('') : drawers(s.getItem(oldPlain), s.getItem(plain));
   const tell = (s, gone) => { // only about who is in the old drawer. Nothing else is told to other addresses
     if (!gone.length) return; const was = before(s), ids = new Set([...was.people, ...was.notes].map(x => x.id)), had = readAdded(s.getItem(out)).gone, all = [...new Set([...had, ...gone.filter(i => ids.has(i))])];
     if (all.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone: all}));

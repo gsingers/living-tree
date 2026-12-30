@@ -92,3 +92,14 @@ test('doubt goes along when a copy is joined to another tree, and never spreads 
   const own = who('a', 'Ada Moss', {...DEAD, sources: [{title: 'Parish register', url: ''}], conflicts: ['The stone says 1881']});
   for (const mode of ['names', 'first']) { const w = createWork(); w.begin(treeOf([own, KIN()[1]])); w.set({mode}); w.join(treeOf([who('a', 'Ada Moss', {...DEAD, bio: 'She drew maps.'}), who('p1', 'Living', {living: true, parents: ['a']})], {shows: 'living', words: []})); assert.match(w.person('a').bio, /maps/); const r = exportGedcom(w.compose().raw); assert.match(r.ged, /Parish register/, mode); assert.match(r.ged, /The stone says 1881/); assert.doesNotMatch(r.ged, /maps/); assert.deepEqual(r.unchecked, ['Ada Moss']); }
 });
+
+test('one doubted text never spreads to other people, or to other words, however often the tree is saved', () => {
+  const src = (...t) => t.map(title => ({title, url: ''})), ada = who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees.', sources: src('1901 census of Leeds', 'Leeds parish book')}), ida = who('i', 'Ida Moss', {...DEAD, parents: ['a'], bio: 'She sang.', sources: src('Leeds parish book')}), zia = who('added-zia00000000000', 'Zia Moss', {...DEAD, parents: ['a'], sources: src('1901 census of Leeds')});
+  let w = createWork(); w.begin(treeOf([ada, ida])); w.join(treeOf([ada, zia, who('p7', 'Living', {living: true, parents: ['a']})], {shows: 'first', words: []}));
+  for (let i = 0; i < 3; i++) { const raw = w.compose().raw, out = exportGedcom(raw); assert.deepEqual(out.unchecked, ['Zia Moss'], 'save ' + i); assert.match(out.ged, /She kept bees/); assert.match(out.ged, /She sang/); assert.equal(out.ged.match(/1 TITL/g).length, 2); w = createWork(); w.begin(readTree(structuredClone(raw))); }
+});
+
+test('somebody added later does not make the words of a finished tree doubted', () => {
+  const w = createWork(); w.begin(treeOf([who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees.'})])); w.set({mode: 'first'}); const raw = w.compose().raw; raw.people.push({id: 'added-pip00000000000', name: 'Pip', sex: 'U', living: true, parents: ['a'], spouses: []});
+  const out = exportGedcom(guard(raw).raw); assert.match(out.ged, /She kept bees/); assert.deepEqual(out.unchecked, []);
+});

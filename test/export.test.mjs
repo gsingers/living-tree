@@ -617,3 +617,8 @@ test('whatever is taken out of a memory or a place is told', () => {
   raw.people[0].burial = 'Kaldvik, call 555-123-4567'; assert.deepEqual(exportGedcom(raw).tidied, ['Ada Moss']);
   raw.people[0].burial = 'Kaldvik'; assert.deepEqual(exportGedcom(raw).tidied, []);
 });
+
+test('a mailbox in the link of a notable person stays out', () => {
+  const ged = toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, notable: {summary: 'She drew maps.', url: 'https://x.org/?m=bo@example.org', links: [{label: 'More', url: 'https://x.org/?m=bo%40example.org'}, {url: 'https://medium.com/@hist/x'}]}}]});
+  assert.match(ged, /She drew maps/); assert.match(ged, /@@hist/); assert.doesNotMatch(ged, /example/);
+});

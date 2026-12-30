@@ -64,3 +64,8 @@ test('who is taken out later is also gone where the old drawer was already broug
 test('what an earlier version took out is told to the other addresses when its page is opened', () => {
   kept.clear(); put(plain, {people: [wren, kit]}); put(scoped('/tree/'), {people: [kit], gone: [wren.id]}); open('/tree/').read(); assert.deepEqual(names(open('/tree/index.html').read()), ['Kit Moss']);
 });
+
+test('a tree without an id of its own does not take from the old drawer, as another family may have the same ids', () => {
+  kept.clear(); const name = 'people p1\np2'; put(V3 + hash(name), {people: [wren], notes: [note]}); const d = openDrawer(() => storage, name, '/jones/').read(); assert.deepEqual([d.people, d.notes], [[], []]);
+  assert.deepEqual(names(openDrawer(() => storage, name, '').read()), ['Wren Moss']); // a file is as before
+});

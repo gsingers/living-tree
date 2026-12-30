@@ -1,5 +1,5 @@
 // Exports a Living Tree as privacy-safe UTF-8 GEDCOM 5.5.1. Zero external dependencies.
-import {cutWords, guard, isSuffix, keepWords, looksCut, protect, storyKeeper, titleMark, wordMark, wordsIn} from '../import/privacy.js';
+import {cutWords, doubtMark, guard, isSuffix, keepWords, looksCut, protect, storyKeeper, titleMark, wordMark, wordsIn} from '../import/privacy.js';
 import {yearSpan} from '../import/dates.js';
 import {writer} from '../family/note.js';
 import {VERSION} from '../version.js';
@@ -218,9 +218,9 @@ const factsOf = (p, living) => squash([p.birth, p.birthPlace, p.deathPlace, p.bu
 
 // The same two steps as for a page: guard() says who may be living, and protect() takes them out of the words about everyone else.
 function cleaned(raw, {title, typed}) {
-  const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = cutWords(seen.config, seen.people) && (cutWords(config, seen.people) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
-  const isSure = text => marks ? had.has(wordMark(text)) : !doubt.has(wordMark(text)); // no marks: the names are whole, and the words are checked right here
-  const people = all.map(p => living.has(p.id) ? p : keepWords(p, isSure));
+  const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = !living.size ? null : cutWords(seen.config, seen.people) && (cutWords(config, seen.people) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
+  const isSure = (p, text) => marks ? had.has(wordMark(text)) : !doubt.has(doubtMark(p.id, text)); // no marks: the names are whole, and the words are checked right here
+  const people = all.map(p => living.has(p.id) ? p : keepWords(p, text => isSure(p, text)));
   const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
   const keeper = storyKeeper(people, living);
   safe.people.forEach((p, i) => { if (!p.living) p.sources = cleanSources(people[i], keeper); });
@@ -436,7 +436,7 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
         const nUrls = [];
         const addNUrl = (rawUrl, rawLabel) => {
           const u = safeUrl(rawUrl);
-          if (!u || nUrls.some(x => x.url === u)) return;
+          if (!u || MAILBOX.test(decoded(u)) || nUrls.some(x => x.url === u)) return;
           nUrls.push({url: u, label: squash(rawLabel)});
         };
         addNUrl(p.notable.url, p.notable.label);
