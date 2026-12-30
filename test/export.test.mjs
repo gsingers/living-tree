@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {exportGedcom, toGedcom} from '../src/export/gedcom.js';
+import {exportGedcom, leftOut, toGedcom} from '../src/export/gedcom.js';
 import {VERSION} from '../src/version.js';
 import {parseGedcom} from '../src/import/gedcom.js';
 import {findLiving, guard, protect} from '../src/import/privacy.js';
@@ -579,4 +579,9 @@ test('only the number of a film or a record is kept in a source, and a mailbox i
   const of = sources => exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources}]}).ged;
   assert.match(of([{title: 'Mobile, Alabama, deaths, FamilySearch film 004532345'}]), /film 004532345/);
   assert.doesNotMatch(of([{title: 'SSDI record 123456789'}, {title: 'Contact entry 5551234567'}, {title: 'Mail', url: 'https://x.org/?q=100%&to=bo%40example.org'}]), /123456789|5551234567|example/);
+});
+
+test('a title given for the file is kept unless it names somebody, and a title is never replaced without a word', () => {
+  const raw = kin('first', {made: 1}); assert.match(toGedcom(raw, {title: 'Harvest book', typed: true}), /_TREE Harvest book/); assert.equal(exportGedcom(raw, {title: 'Harvest book', typed: true}).retitled, false);
+  for (const out of [exportGedcom(raw), exportGedcom(kin('first'), {title: 'Tree of Zed Quill', typed: true})]) { assert.equal(out.title, 'The Living Tree'); assert.equal(out.retitled, true); assert.match(leftOut(out), /title/); }
 });

@@ -52,3 +52,12 @@ test('a tree opened again without the full names says that its words are not che
   const fresh = createWork(); fresh.begin(base({id: 'tree-1', heart: ['a']})); assert.equal(fresh.compose().raw.config.words, undefined);
   fresh.set({mode: 'living'}); assert.equal(fresh.compose().raw.config.words, 'checked');
 });
+
+test('a relative’s copy without the full names brings words that are not checked', () => {
+  const who = (id, name, more) => ({id, name, sex: 'F', parents: [], spouses: [], sources: [], conflicts: [], ...more}), dead = {birth: '1880', death: '1950', living: false};
+  const base = (people, config) => ({kind: 'tree', people, first: 'a', title: 'Kin', families: 1, problems: [], config, trust: true}), ada = who('a', 'Ada Moss', dead);
+  const cora = who('added-cora0000000000', 'Cora Moss', {...dead, birth: '1905', death: '1980', parents: ['a'], bio: 'Zed Quill lives in Leeds now.'}), kid = who('p7', 'Living', {living: true, parents: [cora.id]});
+  const w = createWork(); w.begin(base([ada], {id: 'tree-1', heart: ['a']})); w.set({mode: 'first'});
+  w.join(base([ada, cora, kid], {id: 'tree-1', heart: ['a'], shows: 'living', words: 'unchecked'}));
+  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.equal(w.compose().raw.config.words, 'unchecked');
+});

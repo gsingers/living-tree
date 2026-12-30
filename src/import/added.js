@@ -31,12 +31,18 @@ export const drawers = (old, now) => mergeAdded(readAdded(old), readAdded(now));
 
 // The drawer of one tree in this browser. storage: a function that gives localStorage, which may throw. path: the address of a page on a website, or '' for a file.
 // The address became part of the name later. What was kept without it is brought over once, for everyone who opened the tree before. It is only read, so other pages still find it.
+// Whoever is taken out of it is written down beside it, so they do not come back at another address of the same tree.
 export function openDrawer(storage, name, path) {
-  const keys = id => ['living-tree.added.v2.' + id, 'living-tree.added.v3.' + id], [old, now] = keys(hash(path ? name + '\npath ' + path : name)), [oldPlain, plain] = keys(hash(name));
+  const keys = id => ['living-tree.added.v2.' + id, 'living-tree.added.v3.' + id], [old, now] = keys(hash(path ? name + '\npath ' + path : name)), [oldPlain, plain] = keys(hash(name)), out = 'living-tree.removed.v1.' + hash(name);
   const moved = s => { try { return JSON.parse(s)?.moved === 1; } catch { return false; } };
+  const before = s => drawers(s.getItem(oldPlain), s.getItem(plain));
   return {
-    read() { const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); return !path || moved(here) ? mine : mergeAdded(drawers(s.getItem(oldPlain), s.getItem(plain)), mine); },
-    write(d) { storage().setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); }
+    read() { const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); return !path || moved(here) ? mine : mergeAdded(mergeAdded(before(s), readAdded(s.getItem(out))), mine); },
+    write(d) {
+      const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (!path) return;
+      const was = before(s), ids = new Set([...was.people, ...was.notes].map(x => x.id)), had = readAdded(s.getItem(out)).gone, gone = [...new Set([...had, ...list(d.gone).filter(i => ids.has(i))])];
+      if (gone.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone}));
+    }
   };
 }
 

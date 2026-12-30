@@ -48,3 +48,10 @@ test('a page that is a file keeps the drawer it always had', () => {
   assert.deepEqual(names(d.read()), ['Wren Moss']); d.write({people: [wren, kit], notes: [], gone: []});
   assert.deepEqual([...kept.keys()], [plain]); assert.deepEqual(names(open('').read()), ['Kit Moss', 'Wren Moss']);
 });
+
+test('who was taken out at one address does not come back from the old drawer at another', () => {
+  kept.clear(); put(plain, {people: [wren, kit], notes: [note]}); const before = kept.get(plain), one = open('/tree/'), d = one.read();
+  one.write({people: d.people.filter(p => p.id !== wren.id), notes: [], gone: [wren.id, note.id, 'added-other0000000']});
+  const two = open('/tree/index.html').read(); assert.deepEqual(names(two), ['Kit Moss']); assert.deepEqual(two.notes, []);
+  assert.equal(kept.get(plain), before); assert.ok(![...kept].some(([k, v]) => k !== scoped('/tree/') && v.includes('added-other'))); // nothing else is told to other addresses
+});
