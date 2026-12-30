@@ -1,3 +1,4 @@
+import {exportGedcom} from '../src/export/gedcom.js';
 // What a person types in the maker is never lost, cut or left out without a word. Everyone here is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,21 +44,23 @@ test('the maker promises only what is true', () => {
   assert.doesNotMatch(read('src/maker/parts.js'), /o\.area \? 5000/); assert.doesNotMatch(read('src/maker/people.js'), /area: true, max:/); assert.doesNotMatch(s, /area: true, max:/); // no box for long words cuts them
 });
 
-test('a tree opened again without the full names says that its words are not checked', async () => {
-  const w = createWork(), saved = {shows: 'first', made: 1, words: 'checked', id: 'tree-1', title: 'Kin', heart: ['a']};
-  const people = [{id: 'a', name: 'Ada Moss', sex: 'F', birth: '1880', death: '1950', living: false, parents: [], spouses: [], sources: [], conflicts: [], bio: 'She kept bees.'}, {id: 'p1', name: 'Zed', sex: 'M', living: true, parents: ['a'], spouses: [], sources: [], conflicts: []}];
-  const base = config => ({kind: 'tree', people, first: 'a', title: 'Kin', families: 1, problems: [], config, trust: true});
-  w.begin(base(saved)); assert.equal(w.compose().raw.config.words, 'unchecked');
-  w.set({mode: 'names'}); assert.equal(w.compose().raw.config.words, 'unchecked'); // the names do not come back
-  const fresh = createWork(); fresh.begin(base({id: 'tree-1', heart: ['a']})); assert.equal(fresh.compose().raw.config.words, undefined);
-  fresh.set({mode: 'living'}); assert.equal(fresh.compose().raw.config.words, 'checked');
+const who = (id, name, more) => ({id, name, sex: 'F', parents: [], spouses: [], sources: [], conflicts: [], ...more}), DEAD = {birth: '1880', death: '1950', living: false};
+const treeOf = (people, config) => ({kind: 'tree', people, first: 'a', title: 'Kin', families: 1, problems: [], config: {id: 'tree-1', heart: ['a'], ...config}, trust: true});
+const said = w => { const out = exportGedcom(w.compose().raw); return [...['bees', 'maps', 'Quill'].filter(x => out.ged.includes(x)), ...out.unchecked]; };
+const KIN = () => [who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees. Zed Quill is ill.'}), who('p1', 'Zed Quill', {living: true, parents: ['a']})];
+
+test('a tree opened again keeps the words that were checked, and doubts only what was typed since', () => {
+  const w = createWork(); w.begin(treeOf(KIN(), {shows: 'first'})); assert.deepEqual(said(w), ['bees']); // written by hand, with the full names
+  const saved = w.compose().raw, again = createWork(), file = () => readTree(structuredClone(saved)); again.begin(file()); assert.deepEqual(said(again), ['bees']);
+  again.set({people: again.s.people.map(p => p.id === 'a' ? {...p, bio: p.bio + ' The clock went to old Quill.'} : p)}); assert.deepEqual(said(again), ['Ada Moss']);
+  again.set({mode: 'names'}); assert.deepEqual(said(again), ['Ada Moss']); // the names do not come back
+  const old = file(); delete old.config.words; const w2 = createWork(); w2.begin(old); assert.deepEqual(said(w2), ['Ada Moss']);
 });
 
-test('a relative’s copy without the full names brings words that are not checked', () => {
-  const who = (id, name, more) => ({id, name, sex: 'F', parents: [], spouses: [], sources: [], conflicts: [], ...more}), dead = {birth: '1880', death: '1950', living: false};
-  const base = (people, config) => ({kind: 'tree', people, first: 'a', title: 'Kin', families: 1, problems: [], config, trust: true}), ada = who('a', 'Ada Moss', dead);
-  const cora = who('added-cora0000000000', 'Cora Moss', {...dead, birth: '1905', death: '1980', parents: ['a'], bio: 'Zed Quill lives in Leeds now.'}), kid = who('p7', 'Living', {living: true, parents: [cora.id]});
-  const w = createWork(); w.begin(base([ada], {id: 'tree-1', heart: ['a']})); w.set({mode: 'first'});
-  w.join(base([ada, cora, kid], {id: 'tree-1', heart: ['a'], shows: 'living', words: 'unchecked'}));
-  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.equal(w.compose().raw.config.words, 'unchecked');
+test('a relative’s copy without the full names is doubted only for the words it brings', () => {
+  const cora = who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps. Zed Quill lives in Leeds now.'}), kid = who('p7', 'Living', {living: true, parents: ['a']}), ada = who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees.'});
+  for (const mode of ['names', 'first']) {
+    const w = createWork(); w.begin(treeOf(KIN())); w.set({mode}); w.join(treeOf([ada, kid], {shows: 'living', words: []})); assert.deepEqual(said(w).at(-1) === 'Ada Moss', false, mode);
+    w.join(treeOf([ada, cora], {shows: 'living', words: []})); assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); const out = said(w); assert.ok(out.includes('bees')); assert.ok(!out.includes('maps')); assert.deepEqual(out.at(-1), 'Cora Moss');
+  }
 });

@@ -55,3 +55,12 @@ test('who was taken out at one address does not come back from the old drawer at
   const two = open('/tree/index.html').read(); assert.deepEqual(names(two), ['Kit Moss']); assert.deepEqual(two.notes, []);
   assert.equal(kept.get(plain), before); assert.ok(![...kept].some(([k, v]) => k !== scoped('/tree/') && v.includes('added-other'))); // nothing else is told to other addresses
 });
+
+test('who is taken out later is also gone where the old drawer was already brought over', () => {
+  kept.clear(); put(plain, {people: [wren, kit]}); const one = open('/tree/'), two = open('/tree/index.html'); two.write(two.read()); const d = one.read();
+  one.write({people: d.people.filter(p => p.id !== wren.id), notes: [], gone: [wren.id]}); assert.deepEqual(names(two.read()), ['Kit Moss']);
+});
+
+test('what an earlier version took out is told to the other addresses when its page is opened', () => {
+  kept.clear(); put(plain, {people: [wren, kit]}); put(scoped('/tree/'), {people: [kit], gone: [wren.id]}); open('/tree/').read(); assert.deepEqual(names(open('/tree/index.html').read()), ['Kit Moss']);
+});

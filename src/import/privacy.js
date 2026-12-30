@@ -1,7 +1,7 @@
 // Living people. When we are not sure, we treat a person as living. What is private is taken out, never only hidden. Pure.
 // This is the one rule for the whole project: the maker (findLiving and protect), the build and the page (guard) all ask here.
 import {yearSpan} from './dates.js';
-import {personId} from './added.js';
+import {hash, personId} from './added.js';
 
 export const YEARS = 110; // someone born longer ago than this has surely died
 const BLANK = {
@@ -1181,6 +1181,7 @@ const cleanStr = (v, max = 200) =>
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
+/** @param {any} raw @param {{tell?: (s: string) => string, drop?: (s: string) => boolean, mend?: (s: string) => string}} [options] */
 export function sanitizeNotable(raw, {tell, drop, mend} = {}) {
   if (raw === true) return {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -1232,9 +1233,38 @@ export function sanitizeHistory(raw) {
 }
 
 // Makes the tree that may leave the maker. It writes only the fields listed here, so nothing else from the file can slip through.
+// Once the names of the living are cut to "Theo" or "Living", nobody can find the whole name in a story any more.
+// So such a tree keeps config.words: a mark for each text, and for the title, that was checked while the names were known. Words without a mark are not trusted. A tree without the list has whole names.
+const TITLE = 'title ',
+  flat = s => text(s).replace(/\s+/g, ' ').trim();
+export const wordMark = s => hash(flat(s)),
+  titleMark = s => wordMark(TITLE + s);
+/** The list of marks, or null when the names are whole. Trees made before there were marks have none. @param {any} config @returns {string[] | null} */
+export const cutWords = config =>
+  Array.isArray(config?.words)
+    ? config.words.filter(w => typeof w === 'string')
+    : config?.made === 1 && ['first', 'living'].includes(config.shows)
+      ? []
+      : null;
+const notableText = n => {
+  const c = sanitizeNotable(n) || {};
+  return [c.summary, c.label, c.url, ...list(c.links).flatMap(l => [l.label, l.url])].filter(Boolean).join(' ');
+};
+const sourceText = s => [flat(s?.title), flat(s?.url)].filter(Boolean).join(' ');
+/** Every text about this person that may speak of somebody else. @param {any} p @returns {string[]} */
+export const wordsIn = p =>
+  [p.bio, ...list(p.conflicts), ...list(p.sources).map(sourceText), notableText(p.notable)].map(flat).filter(Boolean);
+/** The same person, with only the words that pass. @param {any} p @param {(text: string) => boolean} ok */
+export const keepWords = (p, ok) => ({
+  ...p,
+  bio: ok(text(p.bio)) ? p.bio : '',
+  conflicts: list(p.conflicts).filter(c => ok(text(c))),
+  sources: list(p.sources).filter(s => ok(sourceText(s))),
+  ...(p.notable && {notable: ok(notableText(p.notable)) ? p.notable : undefined})
+});
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
-// cut: the names of the living were cut before, so the words given now cannot be checked against them. The tree keeps that in config.words, and in config.titled that its title names somebody living.
+// cut: the names of the living were cut before, so words given now cannot be checked against them. Without it, config tells: see cutWords. doubt: ids of people whose words came from such a tree.
 // longest: letters in one story. A page has no room for more, another kind of file may.
 // Gives {raw, left: photos left out, captions: how many had words about the living taken out, swept: how many had an address or a number taken out from under them, reads: how those words read now, pages: numbers of the book pages that name somebody living, words: ids whose story lost sentences,
 // cut: ids whose story was too long, tidy: ids whose story had an address or a number taken out, gift: the first words may name somebody living, named: the family's own words may still name them, renamed: {old id: new id}, titles: which of title, family and bookTitle name somebody living}
@@ -1248,7 +1278,8 @@ export function protect(
     keepPhotos = false,
     known = [],
     longest = LONGEST,
-    cut: before = false,
+    cut: before = cutWords(raw.config) !== null,
+    doubt = [],
     now = new Date().getFullYear()
   } = {}
 ) {
@@ -1285,7 +1316,6 @@ export function protect(
       config: {
         ...strings(c, ['title', 'family', 'bookTitle', 'id', 'shows']),
         ...(c.made === 1 && {made: 1}),
-        ...((before || mode !== 'names') && {words: before ? 'unchecked' : 'checked'}),
         ...(c.settled && {settled: settledIn(c.settled, i => by.has(i), to)}),
         ...(Object.keys(ded).length && {dedication: ded}),
         heart: list(c.heart).map(to)
@@ -1299,7 +1329,7 @@ export function protect(
                 ? {id: to(s.id)}
                 : {
                     id: s.id,
-                    ...(s.married && {married: s.married}),
+                    ...(s.married && {married: scrub(s.married, true)}),
                     ...(s.place && {place: place(s.place, s.married)}),
                     ...(s.ended === true && {ended: true}),
                     ...(typeof s.wed === 'boolean' && {wed: s.wed})
@@ -1563,7 +1593,16 @@ export function protect(
           ...(out.journeys?.journeys || []).flatMap(j => [j.title, j.line, j.note])
         ].filter(s => typeof s === 'string' && !s.startsWith('data:'));
   const titles = ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])));
-  if (mode !== 'names' && (titles.includes('title') || c.titled === 1)) out.config.titled = 1;
+  if (before || doubt.length || (mode !== 'names' && living.size)) {
+    // whoever reads this tree later has no names to check with, so it says which words were checked while they were known
+    const had = new Set(cutWords(c)),
+      unsure = new Set(doubt.map(to)),
+      sure = (text, id) => (!before && !unsure.has(id)) || had.has(wordMark(text));
+    const texts = out.people.flatMap(p => (p.living ? [] : wordsIn(p).filter(t => sure(t, p.id))));
+    if (out.config.title && (before ? had.has(titleMark(out.config.title)) : !titles.includes('title') || mode === 'names'))
+      texts.push(TITLE + out.config.title);
+    out.config.words = [...new Set(texts.map(wordMark))];
+  }
   return {
     raw: out,
     left,
@@ -1639,7 +1678,9 @@ export function guard(raw, {now} = {}) {
     ));
   const out = {
     ...raw,
-    ...(shows !== 'names' && !raw.config.words && {config: {...raw.config, words: 'unchecked'}}), // from here on the names are cut
+    ...(shows !== 'names' &&
+      !Array.isArray(raw.config.words) &&
+      (cutWords(raw.config) || people.some(p => L(p.id) && nameOf(p) !== text(p.name).trim())) && {config: {...raw.config, words: []}}), // from here on the names are cut
     people: people.map(p => {
       if (!L(p.id)) {
         const {via, notable: rawNotable, ...q} = p;

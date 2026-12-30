@@ -1,7 +1,7 @@
 // The film: short chapters, told by the tree itself, the family's photographs and the map.
 import { Run, GONE, h, icon, show } from './run.js';
 import { addStyle } from './style.js';
-import { chapters, photos, plan, years, seconds, lineTime, yearText, cardYear, tickText, chapterHistYear, chapterEvents, titleHold, REST, TITLE } from './plan.js';
+import { chapters, photos, plan, years, seconds, lineTime, yearText, cardYear, tickText, chapterHistYear, chapterEvents, titleHold, REST } from './plan.js';
 import { eventsForYear } from './history.js';
 import { createDirector } from './direct.js';
 import { TREE, BY_ID, CONFIG } from '../data.js';

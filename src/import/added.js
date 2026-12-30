@@ -36,13 +36,17 @@ export function openDrawer(storage, name, path) {
   const keys = id => ['living-tree.added.v2.' + id, 'living-tree.added.v3.' + id], [old, now] = keys(hash(path ? name + '\npath ' + path : name)), [oldPlain, plain] = keys(hash(name)), out = 'living-tree.removed.v1.' + hash(name);
   const moved = s => { try { return JSON.parse(s)?.moved === 1; } catch { return false; } };
   const before = s => drawers(s.getItem(oldPlain), s.getItem(plain));
+  const tell = (s, gone) => { // only about who is in the old drawer. Nothing else is told to other addresses
+    if (!gone.length) return; const was = before(s), ids = new Set([...was.people, ...was.notes].map(x => x.id)), had = readAdded(s.getItem(out)).gone, all = [...new Set([...had, ...gone.filter(i => ids.has(i))])];
+    if (all.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone: all}));
+  };
   return {
-    read() { const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); return !path || moved(here) ? mine : mergeAdded(mergeAdded(before(s), readAdded(s.getItem(out))), mine); },
-    write(d) {
-      const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (!path) return;
-      const was = before(s), ids = new Set([...was.people, ...was.notes].map(x => x.id)), had = readAdded(s.getItem(out)).gone, gone = [...new Set([...had, ...list(d.gone).filter(i => ids.has(i))])];
-      if (gone.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone}));
-    }
+    read() {
+      const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); if (!path) return mine;
+      try { tell(s, mine.gone); } catch { /* full, or read only */ }
+      return mergeAdded(moved(here) ? mine : mergeAdded(before(s), mine), readAdded(s.getItem(out)));
+    },
+    write(d) { const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (path) tell(s, list(d.gone)); }
   };
 }
 
