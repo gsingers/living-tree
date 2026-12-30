@@ -77,3 +77,10 @@ test('somebody who is living here is also known by the name a copy gives, though
   w.join({...treeOf([...line.map(p => p.id === 'a' ? {...p, parents: ['new-1234567890123']} : p), ann('Ann Hill', {death: '2001'}), who('new-1234567890123', 'Cora Moss', {...DEAD, birth: '1850', death: '1910', bio: 'She sang. Ann Hill has the clock.'})]), trust: false});
   const cora = w.compose().raw.people.find(p => p.name === 'Cora Moss'); assert.equal(cora.bio, 'She sang.');
 });
+
+test('an older copy does not make somebody living again who has died here', () => {
+  const ada = who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees. Ida Hill baked the bread.'}), ida = (name, more) => who('p1234567890123', name, {birth: '1930', parents: ['a'], ...more});
+  const w = createWork(); w.begin(treeOf([ada, ida('Ida Moss', {death: '2024', living: false})]));
+  w.join(treeOf([{...ada, bio: ''}, ida('Ida Hill', {living: true}), who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a']})]));
+  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.equal(w.compose().raw.people.find(p => p.name === 'Ada Moss').bio, 'She kept bees. Ida Hill baked the bread.');
+});

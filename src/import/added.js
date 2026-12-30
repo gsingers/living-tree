@@ -38,7 +38,7 @@ export function openDrawer(storage, name, path) {
   const moved = s => { try { return JSON.parse(s)?.moved === 1; } catch { return false; } };
   const before = s => !hasId ? readAdded('') : drawers(s.getItem(oldPlain), s.getItem(plain));
   const tell = (s, gone) => { // only about who is in the old drawer. Nothing else is told to other addresses
-    if (!gone.length) return; const was = before(s), ids = new Set([...was.people, ...was.notes].map(x => x.id)), had = readAdded(s.getItem(out)).gone, all = [...new Set([...had, ...gone.filter(i => ids.has(i))])];
+    if (!gone.length) return; const was = before(s), ids = new Set([...[...was.people, ...was.notes].map(x => x.id), ...was.gone]), had = readAdded(s.getItem(out)).gone, all = [...new Set([...had, ...gone.filter(i => ids.has(i))])];
     if (all.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone: all}));
   };
   return {
@@ -47,7 +47,7 @@ export function openDrawer(storage, name, path) {
     read({saving = false, inside = []} = {}) {
       const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); if (!path) return mine;
       try { tell(s, mine.gone); } catch { /* full, or read only */ }
-      const was = before(s).people, taken = readAdded(s.getItem(out)).gone, known = new Set([...was.map(p => p.id), ...taken]), all = [...was, ...mine.people, ...inside], ends = p => [...p.parents, ...p.spouses.map(x => x.id)], beside = new Set(all.filter(p => !known.has(p.id)).flatMap(ends));
+      const first = before(s), was = first.people, taken = [...new Set([...readAdded(s.getItem(out)).gone, ...first.gone])], away = new Set(taken), shared = new Set(was.map(p => p.id)), all = [...was, ...mine.people, ...inside], ends = p => [...p.parents, ...p.spouses.map(x => x.id)], beside = new Set(all.filter(p => !away.has(p.id) && (!shared.has(p.id) || ends(p).every(i => away.has(i)))).flatMap(ends)); // of those who came from the old drawer, only who would have nobody left
       for (const i of beside) for (const p of all) if (p.id === i) for (const e of ends(p)) beside.add(e); // and whoever these stand beside, up to the tree
       const gone = saving ? [] : taken.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
       return mergeAdded(moved(here) ? mine : mergeAdded(before(s), mine), {people: [], notes: [], gone});

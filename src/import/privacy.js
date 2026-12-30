@@ -549,19 +549,16 @@ const onStreet = t =>
     r.lastIndex = 0;
     return r.test(t);
   });
-// "12 Mar 1950 Oak Hill Cemetery" starts with a day, and "1950 Oak Hill Cemetery" with the year of the date beside it. Neither is the number of a house
-const undated = (t, date) => {
-  const y = /^\d{4}(?=\s)/.exec(t)?.[0];
-  return y && String(date || '').includes(y) && RESTING.test(t) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, '');
-};
-const noHouse = (s, date) => {
+// "12 Mar 1950 Oak Hill Cemetery" starts with a day, and "1950 Oak Hill Cemetery" with a year. Neither is the number of a house
+const undated = t => (/^(1[5-9]|20)\d\d\s/.test(t) && RESTING.test(t) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, ''));
+const noHouse = s => {
   const whole = scrub(s, true),
     a = whole.split(/\s*,\s*/),
     kept = a.filter(
       (t, i) =>
         !(
           a.slice(i + 1).some(u => /\p{L}/u.test(u)) &&
-          /^\d{1,5}[a-z]?\s+\p{L}/iu.test(undated(t, date)) &&
+          /^\d{1,5}[a-z]?\s+\p{L}/iu.test(undated(t)) &&
           !/^\d+\s+(miles?|km|acres?|islands?|palms)\b/i.test(t) &&
           (!i || onStreet(t))
         )
@@ -1241,15 +1238,15 @@ export function sanitizeHistory(raw) {
 }
 
 // "12 Mar 1950, private hospital": the day stays when the words beside it are left out. But a year in which somebody was alive is no day of death
+const STARTS = new RegExp('^(?:\\d{1,2}\\s+)?(?:' + MONTHS + '\\s+)?' + YEAR, 'i');
 const diedOn = s => {
   if (saysNothing(s) || saysAlive(s.replace(/\bprivate\b|\blives lost\b/gi, ''))) return '';
-  const sure = saysAlive(s)
-    ? s
-        .split(/\s*,\s*/)
-        .filter(t => !saysAlive(t))
-        .join(', ')
-    : s;
-  return sure === s || /\d{4}/.test(sure) ? scrub(sure, true) : '';
+  if (!saysAlive(s)) return scrub(s, true);
+  const sure = s
+    .split(/\s*,\s*/)
+    .filter(t => !saysAlive(t))
+    .join(', ');
+  return /\d{4}/.test(sure) ? scrub(sure, true) : STARTS.exec(s.trim())?.[0] || '';
 };
 // Makes the tree that may leave the maker. It writes only the fields listed here, so nothing else from the file can slip through.
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
@@ -1300,7 +1297,7 @@ export function protect(
         heart: list(c.heart).map(to)
       },
       people: people.map(p => {
-        const place = (s, date) => (recent(p, date, now) ? noHouse(s, date) : scrub(s, true)),
+        const place = (s, date) => (recent(p, date, now) ? noHouse(s) : scrub(s, true)),
           links = {
             parents: p.parents.map(to),
             spouses: p.spouses.map(s =>

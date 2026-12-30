@@ -604,7 +604,7 @@ test('a changed day of death and a changed notable story are told', () => {
 });
 
 test('the numbers of a memorial, an image group and a book stay in a source', () => {
-  const titles = ['Find a Grave Memorial ID 123456789', 'Find a Grave 123456789', 'Ancestry record 1234567890, 1900 census', 'Death certificate no. 123456789', 'FamilySearch, image group number 004512345, image 12', 'ISBN 9780141439518'];
+  const titles = ['Find a Grave Memorial ID 123456789', 'Find a Grave 123456789', 'Ancestry record 1234567890, 1900 census', 'Death certificate no. 123456789', 'NAID 123456789012', 'Digital folder number 004532345', 'OCLC 1234567890', 'Newspapers.com clipping 123456789', 'FamilySearch, image group number 004512345, image 12', 'ISBN 9780141439518'];
   const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources: titles.map(title => ({title}))}]}); for (const t of titles) assert.ok(out.ged.includes('1 TITL ' + t + '\r\n'), t); assert.deepEqual(out.tidied, []);
 });
 
@@ -617,12 +617,12 @@ test('whoever saves the file of a tree that hides names is asked to read it', ()
 
 test('the day of a death stays when the words beside it are left out', () => {
   const of = death => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death, living: false}]});
-  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); assert.match(of('1950, lives lost at sea'), /2 DATE 1950\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); for (const d of ['still living in 1950', 'still living, 1920', 'alive, March 1905', 'last known alive, 1910 census', '1920, still living', '1910, lives in Leeds', '1920, private, lives with son']) assert.match(of(d), /1 DEAT Y/, d);
+  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); for (const d of ['1950, lives lost at sea', '1950 Private in the army', '1950 (private hospital)']) assert.match(of(d), /2 DATE 1950\r/, d); assert.match(of('12 Mar 1950 in a private hospital'), /2 DATE 12 MAR 1950\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); for (const d of ['still living in 1950', 'still living, 1920', 'alive, March 1905', 'last known alive, 1910 census', '1920, still living', '1910, lives in Leeds', '1920, private, lives with son']) assert.match(of(d), /1 DEAT Y/, d);
 });
 
 test('a burial that starts with a date keeps the date and the cemetery, and a house stays out', () => {
   const of = burial => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, burial}]});
-  for (const b of ['12 Mar 1950 Oak Hill Cemetery, Leeds', '1950 Kaldvik churchyard, Norway', '12 March, 1950, Kaldvik']) assert.ok(of(b).includes(b), b);
+  for (const b of ['12 Mar 1950 Oak Hill Cemetery, Leeds', '1950 Kaldvik churchyard, Norway', '1951 St Mary Churchyard, Leeds', '12 March, 1950, Kaldvik']) assert.ok(of(b).includes(b), b);
   for (const b of ['1950 Elm Road, Leeds', '12 Mar 1950 9 Elm Road, Leeds', '1433 Kaldvik churchyard, Norway', '1950 Broadway, New York', '1950 Pine Ridge, Leeds', '12 March Road, Leeds', '14 Mayfield, Hove', '12 Decatur, Atlanta', '7 Juniper, Portland']) assert.ok(!of(b).includes(b), b);
 });
 

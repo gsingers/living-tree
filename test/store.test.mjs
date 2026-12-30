@@ -96,3 +96,12 @@ test('a whole line of people stays where somebody was added at the end of it', (
   const b = open('/b/'); b.write({...b.read(), people: [wren, zed, {...kit, parents: [zed.id]}]}); open('/a/').write({people: [], notes: [], gone: [wren.id, zed.id]});
   const d = b.read(); assert.deepEqual(names(d), ['Kit Moss', 'Wren Moss', 'Zed Vane']); assert.deepEqual(d.people.find(p => p.id === zed.id).parents, [wren.id]);
 });
+
+test('somebody whom an older page added later keeps their place', () => {
+  const pip = {...person('added-pip000000000', 'Pip Moss'), parents: [wren.id]}; kept.clear(); put(plain, {people: [wren]}); const a = open('/a/'); a.write(a.read());
+  put(plain, {people: [wren, pip]}); a.write({people: [], notes: [], gone: [wren.id]}); assert.deepEqual(open('/b/').read().people.find(p => p.id === pip.id).parents, [wren.id]);
+});
+
+test('whom an older page takes out is gone at every address', () => {
+  kept.clear(); put(plain, {people: [wren, kit]}); const b = open('/b/'); b.write(b.read()); put(plain, {people: [kit], gone: [wren.id]}); assert.deepEqual(names(b.read()), ['Kit Moss']);
+});
