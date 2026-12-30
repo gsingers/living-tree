@@ -8,7 +8,7 @@ import {shrink, portrait} from './picture.js';
 import {MOST, PAGE} from './work.js';
 import * as store from '../ui/store.js';
 import {family, items} from '../family/state.js';
-import {toGedcom} from '../export/gedcom.js';
+import {exportGedcom, leftOut} from '../export/gedcom.js';
 
 const how = (...li) => h('ol', {class: 'mk-how'}, li.map(t => h('li', null, h('span', null, t)))), more = (title, ...kids) => h('details', null, h('summary', null, title), h('div', null, kids)), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
 const page = (title, lead, ...kids) => h('div', {class: 'mk-in'}, h('h2', {tabindex: '-1'}, title), lead && h('p', {class: 'mk-lead'}, lead), kids);
@@ -152,7 +152,7 @@ export function save(ctx) {
   const see = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(new Blob([html], {type: 'text/html'})); const w = window.open(lastUrl, '_blank'); if (!w) said.replaceChildren(h('p', {class: 'mk-warn'}, 'Your browser did not let us open a new tab. Save the tree instead, then open the file.')); };
   const keep = () => { give(html, 'text/html', name); work.saved(); said.replaceChildren(h('div', {class: 'mk-person'}, ...(isApplePhone() ? [h('h3', null, 'Your phone asks if you want to download it. Tap Download.'), h('p', null, 'The file is called ', h('b', null, name), '. To open it in Safari, tap the button at the left of the address, tap Downloads, and tap the file. It works even without the internet.'), h('p', null, 'Nothing there? Tap Save my tree again.')] : [h('h3', null, 'Your tree is on its way to your downloads'), h('p', null, 'The file is called ', h('b', null, name), '. ' + (matchMedia('(pointer: coarse)').matches ? 'Tap it' : 'Double-click it') + ' and it opens in your browser, even without the internet.')]), h('p', null, 'To give it away, send the file by email or message, or put it on a memory stick. It opens best on a computer. The Files app on an iPhone shows only a preview, not the tree.'), h('p', {class: 'mk-mute'}, 'To change it later, open the file and choose Change this tree.'))); said.scrollIntoView({block: 'nearest', behavior: ctx.calm ? 'auto' : 'smooth'}); };
   const work_ = () => { give(JSON.stringify(raw, null, 1), 'application/json', 'tree.json'); work.saved(); ctx.toast('Saved as tree.json in your downloads. Bring it back here to carry on.'); };
-  const ged_ = () => { const gedName = fileName(raw.config.title, '.ged'); give(toGedcom(raw, {title: raw.config.title}), 'text/plain;charset=utf-8', gedName); ctx.toast('Saved as ' + gedName + ' in your downloads.'); };
+  const ged_ = () => { const out = exportGedcom(raw, {title: raw.config.title}), gedName = fileName(out.title, '.ged'); give(out.ged, 'text/plain;charset=utf-8', gedName); ctx.toast(('Saved as ' + gedName + ' in your downloads. ' + leftOut(out)).trim()); };
   // a website that hosts this page may offer its own place to save: globalThis.livingTreeHost = {label, save(raw)}
   const host = globalThis.livingTreeHost, hosted = typeof host?.save === 'function'; let sending = false;
   const toHost = async () => { if (sending) return; sending = true; try { await host.save(raw); work.saved(); ctx.toast('Saved.'); } catch (e) { ctx.toast(e?.message || 'That did not save. Please try again.'); } finally { sending = false; } };

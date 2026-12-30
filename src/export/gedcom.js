@@ -1,5 +1,5 @@
 // Exports a Living Tree as privacy-safe UTF-8 GEDCOM 5.5.1. Zero external dependencies.
-import {guard, isSuffix, livingName, protect, storyKeeper} from '../import/privacy.js';
+import {guard, isSuffix, protect, storyKeeper} from '../import/privacy.js';
 import {yearSpan} from '../import/dates.js';
 import {writer} from '../family/note.js';
 import {VERSION} from '../version.js';
@@ -188,14 +188,13 @@ const shaped = p => ({
 
 const wordsOf = p => squash([p.bio, ...p.conflicts, ...p.sources.flatMap(s => [s.title, safeUrl(s.url)])].join(' '));
 
-// The number of a film or a record is how a source is found again, so it is no phone number, unless the title speaks of one
-const RECORD = /\b(?:film|fiche|microfilm|microfiche|record|memorial|roll|reel|image|item|entry|collection|batch|folder|dgs)s?\W*(?:(?:no|nr|number)\b\W*)?(?:\d+::)?\d{9,}(?![\d-])/gi;
-const PERSONAL = /passport|social security|\bssn\b|insurance|licen[cs]e|phone|\btel\b|mobile|\bcell\b|\bfax\b|\bcall\b/i;
+// The number of a film or a record is how a source is found again, so it is no phone number
+const RECORD = /\b(?:film|fiche|microfilm|microfiche|memorial|roll|reel|dgs)\W*(?:(?:no|nr|number)\b\W*)?\d{9,}(?![\d-])|\b\d{4,5}::\d+/gi;
 const MAILBOX = /mailto:|[\p{L}\d._%+-]@[\p{L}\d-]+\.\p{L}/iu; // but not medium.com/@name
-const decoded = u => { try { return decodeURIComponent(u); } catch { return u; } };
+const plainly = h => h.replace(/%[0-7][\da-f]/gi, x => String.fromCharCode(parseInt(x.slice(1), 16)));
+const decoded = u => u.replace(/(?:%[\da-f]{2})+/gi, h => { try { return decodeURIComponent(h); } catch { return plainly(h); } }); // a stray % does not hide the rest
 
 function cleanTitle(title, clean) {
-  if (PERSONAL.test(title)) return clean(title);
   const kept = [], covered = title.replace(RECORD, m => String.fromCharCode(0xe000 + kept.push(m) - 1));
   return clean(covered).replace(/[\ue000-\uf8ff]/g, c => kept[c.charCodeAt(0) - 0xe000] ?? c);
 }
@@ -205,9 +204,6 @@ const cleanSources = (p, keeper) => p.sources
   .map(s => ({title: cleanTitle(s.title, keeper.scrub), url: MAILBOX.test(decoded(s.url)) ? '' : s.url}));
 
 const nameOf = p => p.name || 'Unknown';
-// A page may hold only "Theo" or "Living". Then nobody can find the whole name in a story.
-const isNameless = (people, living, shows) => shows !== 'names' && people.some(p => living.has(p.id) && p.name.trim() && livingName(p, shows) === p.name.trim());
-
 // Every field in the shape that protect() expects, however the tree was written
 function readTree(raw, title) {
   const given = raw?.config && typeof raw.config === 'object' ? raw.config : {};
@@ -219,21 +215,21 @@ function readTree(raw, title) {
 }
 
 // The same two steps as for a page: guard() says who may be living, and protect() takes them out of the words about everyone else.
-function cleaned(raw, title) {
+function cleaned(raw, {title, cut}) {
   const {living} = guard(raw), {config, shows, people} = readTree(raw, title);
   const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
-  const keeper = storyKeeper(people, living), nameless = isNameless(people, living, shows);
+  const keeper = storyKeeper(people, living), nameless = !!(cut || config.words || (config.made === 1 && shows !== 'names')); // the tree holds only "Theo" or "Living", so nobody can find the whole name in a story
   safe.people.forEach((p, i) => { if (!p.living) p.sources = cleanSources(people[i], keeper); });
   const told = people.map((p, i) => [p, safe.people[i]]).filter(([p]) => !living.has(p.id) && wordsOf(p));
 
   // Words nobody has checked stay out. What the maker made was checked while it still had the names.
-  const unread = nameless && config.made !== 1;
+  const unread = nameless && config.words !== 'checked';
   const tidied = unread ? [] : told.filter(([p, q]) => wordsOf(p) !== wordsOf(q)).map(([p]) => nameOf(p));
   if (unread) for (const p of safe.people) Object.assign(p, {bio: '', conflicts: [], sources: []});
   return {
     safe, shows, keeper, nameless, tidied,
     unchecked: unread ? told.map(([p]) => nameOf(p)) : [],
-    title: shows !== 'names' && (unread || titles.includes('title')) ? '' : config.title,
+    title: shows !== 'names' && (unread || config.titled === 1 || titles.includes('title')) ? '' : config.title,
     before: people,
     living: new Set([...living].map(i => renamed[i] || i))
   };
@@ -241,17 +237,18 @@ function cleaned(raw, title) {
 
 /**
  * Exports a Living Tree object as privacy-safe UTF-8 GEDCOM 5.5.1. Honors config.shows.
- * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
+ * @param {any} raw @param {{title?: string, memories?: any[], cut?: boolean}} [options]
  */
 export const toGedcom = (raw, options) => exportGedcom(raw, options).ged;
 
 /**
  * The same, and it tells more: {ged, living: how many may be living, tidied: names of those whose words had something private taken out,
- * unchecked: names of those whose words were left out, because this tree no longer knows the names of the living, memories: how many of them were left out for that}.
- * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
+ * unchecked: names of those whose words were left out, because this tree no longer knows the names of the living, memories: how many of them were left out for that, title: safe to use as the name of the file}.
+ * cut: this tree holds only a part of the names of the living.
+ * @param {any} raw @param {{title?: string, memories?: any[], cut?: boolean}} [options]
  */
-export function exportGedcom(raw, {title, memories = []} = {}) {
-  const {safe, shows, keeper, nameless, tidied, unchecked, title: safeTitle, living, before} = cleaned(raw, title);
+export function exportGedcom(raw, {title, memories = [], cut = false} = {}) {
+  const {safe, shows, keeper, nameless, tidied, unchecked, title: safeTitle, living, before} = cleaned(raw, {title, cut});
   const treeTitle = safeTitle || 'The Living Tree';
   const people = safe.people;
   const byId = new Map(people.map(p => [p.id, p]));
@@ -515,5 +512,11 @@ export function exportGedcom(raw, {title, memories = []} = {}) {
   }
 
   out.push('0 TRLR');
-  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied, unchecked, memories: left};
+  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied, unchecked, memories: left, title: treeTitle};
 }
+
+/** What to tell whoever saves the file, or ''. @param {{tidied: string[], unchecked: string[], memories: number}} result */
+export const leftOut = ({tidied, unchecked, memories}) => [
+  (unchecked.length || memories) && 'Some stories, sources or memories are not in the file. They may speak of someone living whose name is not shown here.',
+  tidied.length && 'Something private was taken out of the words about ' + tidied.slice(0, 5).join(', ') + (tidied.length > 5 ? ' and ' + (tidied.length - 5) + ' more' : '') + '.'
+].filter(Boolean).join(' ');

@@ -42,3 +42,13 @@ test('the maker promises only what is true', () => {
   const s = read('src/maker/steps.js'); assert.doesNotMatch(s, /never put in for anyone/); assert.match(s, /We cannot find them all, so please read the finished tree/); assert.match(s, /Your first photo needs a few words with it/);
   assert.doesNotMatch(read('src/maker/parts.js'), /o\.area \? 5000/); assert.doesNotMatch(read('src/maker/people.js'), /area: true, max:/); assert.doesNotMatch(s, /area: true, max:/); // no box for long words cuts them
 });
+
+test('a tree opened again without the full names says that its words are not checked', async () => {
+  const w = createWork(), saved = {shows: 'first', made: 1, words: 'checked', id: 'tree-1', title: 'Kin', heart: ['a']};
+  const people = [{id: 'a', name: 'Ada Moss', sex: 'F', birth: '1880', death: '1950', living: false, parents: [], spouses: [], sources: [], conflicts: [], bio: 'She kept bees.'}, {id: 'p1', name: 'Zed', sex: 'M', living: true, parents: ['a'], spouses: [], sources: [], conflicts: []}];
+  const base = config => ({kind: 'tree', people, first: 'a', title: 'Kin', families: 1, problems: [], config, trust: true});
+  w.begin(base(saved)); assert.equal(w.compose().raw.config.words, 'unchecked');
+  w.set({mode: 'names'}); assert.equal(w.compose().raw.config.words, 'unchecked'); // the names do not come back
+  const fresh = createWork(); fresh.begin(base({id: 'tree-1', heart: ['a']})); assert.equal(fresh.compose().raw.config.words, undefined);
+  fresh.set({mode: 'living'}); assert.equal(fresh.compose().raw.config.words, 'checked');
+});

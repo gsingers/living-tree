@@ -1234,13 +1234,23 @@ export function sanitizeHistory(raw) {
 // Makes the tree that may leave the maker. It writes only the fields listed here, so nothing else from the file can slip through.
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
+// cut: the names of the living were cut before, so the words given now cannot be checked against them. The tree keeps that in config.words, and in config.titled that its title names somebody living.
 // longest: letters in one story. A page has no room for more, another kind of file may.
 // Gives {raw, left: photos left out, captions: how many had words about the living taken out, swept: how many had an address or a number taken out from under them, reads: how those words read now, pages: numbers of the book pages that name somebody living, words: ids whose story lost sentences,
 // cut: ids whose story was too long, tidy: ids whose story had an address or a number taken out, gift: the first words may name somebody living, named: the family's own words may still name them, renamed: {old id: new id}, titles: which of title, family and bookTitle name somebody living}
 /** @param {any} raw @param {any} [options] */
 export function protect(
   raw,
-  {living, mode = 'names', notes = false, keepPhotos = false, known = [], longest = LONGEST, now = new Date().getFullYear()} = {}
+  {
+    living,
+    mode = 'names',
+    notes = false,
+    keepPhotos = false,
+    known = [],
+    longest = LONGEST,
+    cut: before = false,
+    now = new Date().getFullYear()
+  } = {}
 ) {
   const people = raw.people || [],
     {tell, names, speaks, calls, scrub: mend, alive} = storyKeeper(people, living, {now, known}),
@@ -1275,6 +1285,7 @@ export function protect(
       config: {
         ...strings(c, ['title', 'family', 'bookTitle', 'id', 'shows']),
         ...(c.made === 1 && {made: 1}),
+        ...((before || mode !== 'names') && {words: before ? 'unchecked' : 'checked'}),
         ...(c.settled && {settled: settledIn(c.settled, i => by.has(i), to)}),
         ...(Object.keys(ded).length && {dedication: ded}),
         heart: list(c.heart).map(to)
@@ -1551,6 +1562,8 @@ export function protect(
           ]),
           ...(out.journeys?.journeys || []).flatMap(j => [j.title, j.line, j.note])
         ].filter(s => typeof s === 'string' && !s.startsWith('data:'));
+  const titles = ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])));
+  if (mode !== 'names' && (titles.includes('title') || c.titled === 1)) out.config.titled = 1;
   return {
     raw: out,
     left,
@@ -1567,7 +1580,7 @@ export function protect(
       ours.some(s => speaks(s) || calls(s)) ||
       (mode !== 'names' && out.people.some(p => p.bio && calls(p.bio) === 'sure')),
     renamed: Object.fromEntries(ids),
-    titles: ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])))
+    titles
   };
 }
 // The last guard, for a tree that did not come through the maker: written by hand, or sent to a website. It takes any shape of data and never throws.
@@ -1626,6 +1639,7 @@ export function guard(raw, {now} = {}) {
     ));
   const out = {
     ...raw,
+    ...(shows !== 'names' && !raw.config.words && {config: {...raw.config, words: 'unchecked'}}), // from here on the names are cut
     people: people.map(p => {
       if (!L(p.id)) {
         const {via, notable: rawNotable, ...q} = p;
