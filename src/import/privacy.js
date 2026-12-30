@@ -1234,10 +1234,14 @@ export function sanitizeHistory(raw) {
 // Makes the tree that may leave the maker. It writes only the fields listed here, so nothing else from the file can slip through.
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
+// longest: letters in one story. A page has no room for more, another kind of file may.
 // Gives {raw, left: photos left out, captions: how many had words about the living taken out, swept: how many had an address or a number taken out from under them, reads: how those words read now, pages: numbers of the book pages that name somebody living, words: ids whose story lost sentences,
 // cut: ids whose story was too long, tidy: ids whose story had an address or a number taken out, gift: the first words may name somebody living, named: the family's own words may still name them, renamed: {old id: new id}, titles: which of title, family and bookTitle name somebody living}
 /** @param {any} raw @param {any} [options] */
-export function protect(raw, {living, mode = 'names', notes = false, keepPhotos = false, known = [], now = new Date().getFullYear()} = {}) {
+export function protect(
+  raw,
+  {living, mode = 'names', notes = false, keepPhotos = false, known = [], longest = LONGEST, now = new Date().getFullYear()} = {}
+) {
   const people = raw.people || [],
     {tell, names, speaks, calls, scrub: mend, alive} = storyKeeper(people, living, {now, known}),
     lost = [],
@@ -1309,7 +1313,7 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
           note = noted ? tell(p.id, p.x.note) : '',
           facts = [...(p.x?.facts || []).map(kept), ...extra].filter(Boolean).join(' '),
           whole = [own, facts, note].filter(Boolean).join('\n\n'),
-          bio = shorten(whole);
+          bio = shorten(whole, longest);
         if (own !== mend(p.bio) || (noted && note !== mend(p.x.note))) lost.push(p.id);
         if (mend(p.bio) !== text(p.bio) || (noted && mend(p.x.note) !== p.x.note)) tidy.push(p.id);
         if (bio !== whole || (noted && p.x.long)) cut.push(p.id);

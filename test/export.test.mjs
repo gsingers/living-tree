@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {exportGedcom, toGedcom} from '../src/export/gedcom.js';
 import {VERSION} from '../src/version.js';
 import {parseGedcom} from '../src/import/gedcom.js';
-import {findLiving} from '../src/import/privacy.js';
+import {findLiving, guard} from '../src/import/privacy.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'living-tree-export-'));
@@ -519,4 +519,43 @@ test('living children keep their order, and a bad address of a source is not cal
   const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, sources: [{title: 'A page', url: 'javascript:1'}]}, kid('x', 'Una Moss', 2), kid('y', 'Ivo Moss', 1)]});
   assert.deepEqual(linesOf(out.ged).filter(l => l.startsWith('1 CHIL')), ['1 CHIL @I3@', '1 CHIL @I2@']);
   assert.deepEqual(out.tidied, []);
+});
+
+// Ada has died. Theo and Zed may be living, and Zed is no close family of hers
+const kin = (shows, more = {}) => ({config: {title: 'Kin', shows, ...more}, people: [
+  {id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, bio: 'She kept bees. Theo Moss has the piano now. Zed Quill is ill.', sources: [{title: 'Talk with Zed Quill'}], conflicts: ['Zed Quill says 1879']},
+  {id: 't', name: 'Theo Moss', living: true, parents: ['a']}, {id: 'z', name: 'Zed Quill', living: true}
+]});
+const memory = {state: 'shown', person: 'a', note: {kind: 'memory', text: 'Zed Quill has her clock.'}};
+
+test('when the page no longer knows the names of the living, words that cannot be checked are left out', () => {
+  for (const shows of ['first', 'living']) {
+    const page = guard(kin(shows)).raw, out = exportGedcom(page, {memories: [memory]});
+    assert.doesNotMatch(out.ged, /Zed Quill|Theo Moss|clock|piano/, shows); assert.deepEqual(out.unchecked, ['Ada Moss']);
+    // the maker had the names, and cleaned these words then
+    const made = guard(kin(shows, {made: 1})).raw; made.people[0].bio = 'She kept bees.'; made.people[0].sources = []; made.people[0].conflicts = [];
+    const kept = exportGedcom(made, {memories: [memory]}); assert.match(kept.ged, /She kept bees\./); assert.doesNotMatch(kept.ged, /clock/);
+  }
+  assert.deepEqual(exportGedcom(kin('living')).unchecked, []); assert.match(toGedcom(kin('living')), /She kept bees\./);
+});
+
+test('a long story is exported whole', () => {
+  const bio = 'She walked to the mill and back. '.repeat(900) + 'THE END.', out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, bio}]});
+  assert.match(out.ged.replace(/\r\n\d CONC /g, ''), /THE END\./); assert.deepEqual(out.tidied, []);
+});
+
+test('sources still lead to the record, and never to a mailbox', () => {
+  const titles = ['FamilySearch film 004532345', 'Find a Grave memorial 123456789', 'Ancestry record 7602::1234567890'], sources = [...titles.map(title => ({title})), {title: 'Essay', url: 'https://medium.com/@hist/x'}, {url: 'https://medium.com/@hist/y'}];
+  const bad = [{title: 'Letter, phone 555-123-4567'}, {title: 'Passport record 987654321'}, {title: 'Mail', url: 'https://example.org/?to=bo@example.org'}, {title: 'Mail', url: 'https://example.org/?to=bo%40example.org'}], person = list => ({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources: list}]});
+  const good = exportGedcom(person(sources)); for (const t of titles) assert.ok(good.ged.includes('1 TITL ' + t + '\r\n'), t);
+  assert.match(good.ged, /@@hist\/x/); assert.match(good.ged, /@@hist\/y/); assert.deepEqual(good.tidied, []);
+  const out = exportGedcom(person(bad)); assert.doesNotMatch(out.ged, /555|987654321|bo@@|bo%40/); assert.deepEqual(out.tidied, ['Ada Moss']);
+});
+
+test('the title does not name somebody whose name is not shown', () => {
+  for (const shows of ['first', 'living']) {
+    const raw = {...kin(shows), config: {title: 'Tree of Zed Quill', shows}}, page = guard(raw).raw;
+    for (const r of [raw, page]) { const ged = toGedcom(r, {title: 'Tree of Zed Quill'}); assert.doesNotMatch(ged, /Quill/); assert.match(ged, /2 _TREE The Living Tree/); }
+  }
+  assert.match(toGedcom({...kin('names'), config: {title: 'Tree of Zed Quill'}}), /2 _TREE Tree of Zed Quill/);
 });

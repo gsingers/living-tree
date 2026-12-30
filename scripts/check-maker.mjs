@@ -134,14 +134,19 @@ try {
     for (const k of ['ArrowRight', ' ', ' ', 'ArrowLeft', '+', '-', 'Escape', 'Escape']) { await tab.keyboard.press(k); await nap(700); }
   });
 
+  // the same page, but it says no more than "Living" about the living
+  const fewNames = () => fs.readFileSync(page, 'utf8').replace(/(<script[^>]*id="tree-data"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, t, b) => { const tree = JSON.parse(t); tree.config.shows = 'living'; return a + JSON.stringify(tree).replace(/</g, '\\u003c') + b; });
+  const fromHelp = async t => { await t.tab.evaluate(() => { [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-label') === 'Help').find(b => b.checkVisibility()).click(); }); await t.see('How it works'); await t.press('Download GEDCOM'); return (await t.saved('.ged')).text; };
+
   await tryOut('on a website, after its drawer got a new name', WIDE, async t => {
-    const site = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(q.url.startsWith('/tree/') ? fs.readFileSync(page) : ''); }); await new Promise(r => site.listen(0, '127.0.0.1', r));
+    const site = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(q.url.startsWith('/tree/') ? fs.readFileSync(page) : q.url.startsWith('/few-names/') ? fewNames() : ''); }); await new Promise(r => site.listen(0, '127.0.0.1', r));
     try {
       const at = 'http://127.0.0.1:' + site.address().port, tree = JSON.parse(fs.readFileSync(path.join(root, 'sample/tree.json'), 'utf8')), beside = tree.config.heart[0], old = 'living-tree.added.v3.' + hash('id ' + tree.config.id);
       await t.tab.goto(at + '/'); await t.tab.evaluate((k, v) => localStorage.setItem(k, v), old, JSON.stringify({v: 1, people: [{id: 'added-kept0000000000', name: 'Pip Fernsby', sex: 'U', parents: [beside], spouses: []}], notes: [], gone: []}));
       await t.open(at + '/tree/', 'explore'); t.is(await t.tab.evaluate(() => __app.data.BY_ID.has('added-kept0000000000')), 'somebody who was added before is lost');
       await t.tab.evaluate(() => __app.ui.openAdd()); await t.tab.type('.ui-panel input', 'Wren Fernsby'); await t.press('She'); await t.press('Next'); await nap(500); await t.press('They are not here yet. Add them'); await nap(400); await t.press('Back').catch(() => {}); await nap(300);
-      await t.tab.evaluate(() => { [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-label') === 'Help').find(b => b.checkVisibility()).click(); }); await t.see('How it works'); await t.press('Download GEDCOM'); const ged = (await t.saved('.ged')).text; t.is(ged.includes('1 NAME Pip'), 'somebody who was added is not in the GEDCOM file');
+      const ged = await fromHelp(t); t.is(ged.includes('1 NAME Pip'), 'somebody who was added is not in the GEDCOM file'); t.is(/^0 @N1@ NOTE/m.test(ged), 'the stories are not in the GEDCOM file');
+      await t.open(at + '/few-names/', 'explore'); const few = await fromHelp(t); await t.see('are not in the file'); t.is(!/^0 @N\d+@ NOTE/m.test(few), 'words that nobody could check are in the GEDCOM file');
     } finally { site.closeAllConnections(); site.close(); }
   });
 } finally { await Promise.race([chrome.close(), nap(20000).then(() => chrome.process()?.kill('SIGKILL'))]).catch(() => {}); fs.rmSync(dir, {recursive: true, force: true}); }

@@ -2,7 +2,7 @@
 // This runs while the page loads, before the tree is drawn, so added people grow with everyone else.
 import {PEOPLE, BY_ID, CONFIG, addPerson, everyone} from '../data.js';
 import {openFamily, SHOWS, family, items} from '../family/state.js';
-import {toGedcom} from '../export/gedcom.js';
+import {exportGedcom} from '../export/gedcom.js';
 import {livingName} from '../import/privacy.js';
 import {hash, addedId, cleanAdded, cleanNote, readAdded, mergeAdded, openDrawer, place} from '../import/added.js';
 
@@ -78,7 +78,8 @@ export function saveCopy() {
 }
 export function saveGedcom() {
   const memories = family.on ? items().filter(i => i.state === 'shown' && i.note.kind === 'memory') : [];
-  const ged = toGedcom({v: 1, config: {...CONFIG}, people: everyone()}, {title: CONFIG.title, memories});
+  const {ged, unchecked, memories: left} = exportGedcom({v: 1, config: {...CONFIG}, people: everyone()}, {title: CONFIG.title, memories});
   const u = URL.createObjectURL(new Blob([ged], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a');
-  a.href = u; a.download = fileName(CONFIG.title).replace(/\.html$/, '.ged'); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return true;
+  a.href = u; a.download = fileName(CONFIG.title).replace(/\.html$/, '.ged'); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  return unchecked.length || left ? 'Some stories, sources or memories are not in the file. They may speak of someone living whose name is not shown here.' : '';
 }

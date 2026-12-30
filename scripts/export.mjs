@@ -49,7 +49,7 @@ try {
 }
 
 const title = o.title || tree.config?.title || 'The Living Tree';
-const {ged, living, tidied} = exportGedcom(tree, {title});
+const {ged, living, tidied, unchecked} = exportGedcom(tree, {title});
 const famCount = (ged.match(/^0 @F\d+@ FAM\r?$/gm) || []).length;
 
 fs.mkdirSync(path.dirname(path.resolve(to)), {recursive: true});
@@ -60,5 +60,6 @@ console.log(
   ' written to ' + to + '. ' +
   living + ' of them may be living, so only their names and family links are in it.'
 );
+if (unchecked.length) console.log('This tree does not have the full names of the living, so nobody can tell whether other words speak of them. The stories and sources of ' + unchecked.length + (unchecked.length === 1 ? ' person' : ' people') + ' were left out.');
 if (tidied.length) console.log('Something private was taken out of the words about: ' + tidied.slice(0, 12).join(', ') + (tidied.length > 12 ? ' and ' + (tidied.length - 12) + ' more' : '') + '.');
 if (living || tidied.length) console.log('A computer can miss things. Please read the file before you share it.');
