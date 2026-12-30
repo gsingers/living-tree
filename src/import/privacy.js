@@ -1242,7 +1242,7 @@ export function sanitizeHistory(raw) {
 
 // "12 Mar 1950, private hospital": the day stays when the words beside it are left out. But a year in which somebody was alive is no day of death
 const diedOn = s => {
-  if (saysNothing(s) || (saysAlive(s) && /\b(alive|living|still|not)\b/i.test(s))) return '';
+  if (saysNothing(s) || saysAlive(s.replace(/\bprivate\b|\blives lost\b/gi, ''))) return '';
   const sure = saysAlive(s)
     ? s
         .split(/\s*,\s*/)

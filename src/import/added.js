@@ -47,7 +47,9 @@ export function openDrawer(storage, name, path) {
     read({saving = false, inside = []} = {}) {
       const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); if (!path) return mine;
       try { tell(s, mine.gone); } catch { /* full, or read only */ }
-      const taken = readAdded(s.getItem(out)).gone, known = new Set([...before(s).people.map(p => p.id), ...taken]), beside = new Set([...mine.people, ...inside].filter(p => !known.has(p.id)).flatMap(p => [...p.parents, ...p.spouses.map(x => x.id)])), gone = saving ? [] : taken.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
+      const was = before(s).people, taken = readAdded(s.getItem(out)).gone, known = new Set([...was.map(p => p.id), ...taken]), all = [...was, ...mine.people, ...inside], ends = p => [...p.parents, ...p.spouses.map(x => x.id)], beside = new Set(all.filter(p => !known.has(p.id)).flatMap(ends));
+      for (const i of beside) for (const p of all) if (p.id === i) for (const e of ends(p)) beside.add(e); // and whoever these stand beside, up to the tree
+      const gone = saving ? [] : taken.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
       return mergeAdded(moved(here) ? mine : mergeAdded(before(s), mine), {people: [], notes: [], gone});
     },
     write(d) { const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (path) tell(s, list(d.gone)); }

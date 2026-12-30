@@ -70,3 +70,10 @@ test('no living name gets into a tree that hides it by way of a joined copy', ()
   assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.doesNotMatch(exportGedcom(w.compose().raw).ged, /Vane/);
 });
 
+
+test('somebody who is living here is also known by the name a copy gives, though the copy says otherwise', () => {
+  const line = [who('a', 'Ada Moss', DEAD), who('m', 'Ida Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a']}), who('l', 'Una Moss', {...DEAD, birth: '1930', death: '1999', parents: ['m']})], ann = (name, more) => who('p1234567890123', name, {birth: '1960', parents: ['l'], ...more});
+  const w = createWork(); w.begin(treeOf([...line, ann('Ann Moss', {living: true})]));
+  w.join({...treeOf([...line.map(p => p.id === 'a' ? {...p, parents: ['new-1234567890123']} : p), ann('Ann Hill', {death: '2001'}), who('new-1234567890123', 'Cora Moss', {...DEAD, birth: '1850', death: '1910', bio: 'She sang. Ann Hill has the clock.'})]), trust: false});
+  const cora = w.compose().raw.people.find(p => p.name === 'Cora Moss'); assert.equal(cora.bio, 'She sang.');
+});

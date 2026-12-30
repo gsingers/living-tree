@@ -90,3 +90,9 @@ test('who was taken out at one address stays in a copy that holds somebody besid
   kept.clear(); put(plain, {people: [wren]}); open('/tree/').write({people: [], notes: [], gone: [wren.id]});
   const inside = [wren, {...kit, parents: [wren.id]}]; assert.deepEqual(open('/copy/').read({inside}).gone, []); assert.deepEqual(open('/copy/').read({inside: [wren]}).gone, [wren.id]);
 });
+
+test('a whole line of people stays where somebody was added at the end of it', () => {
+  const zed = {...person('added-zed000000000', 'Zed Vane'), parents: [wren.id]}; kept.clear(); put(plain, {people: [wren, zed]});
+  const b = open('/b/'); b.write({...b.read(), people: [wren, zed, {...kit, parents: [zed.id]}]}); open('/a/').write({people: [], notes: [], gone: [wren.id, zed.id]});
+  const d = b.read(); assert.deepEqual(names(d), ['Kit Moss', 'Wren Moss', 'Zed Vane']); assert.deepEqual(d.people.find(p => p.id === zed.id).parents, [wren.id]);
+});

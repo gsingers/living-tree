@@ -617,7 +617,7 @@ test('whoever saves the file of a tree that hides names is asked to read it', ()
 
 test('the day of a death stays when the words beside it are left out', () => {
   const of = death => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death, living: false}]});
-  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); for (const d of ['still living in 1950', 'still living, 1920', 'alive, March 1905', 'last known alive, 1910 census', '1920, still living']) assert.match(of(d), /1 DEAT Y/, d);
+  assert.match(of('12 Mar 1950, private hospital'), /1 DEAT\r\n2 DATE 12 MAR 1950\r/); assert.match(of('1950, lives lost at sea'), /2 DATE 1950\r/); assert.match(of('1916, Private in the army'), /1 DEAT\r\n2 DATE 1916\r/); for (const d of ['still living in 1950', 'still living, 1920', 'alive, March 1905', 'last known alive, 1910 census', '1920, still living', '1910, lives in Leeds', '1920, private, lives with son']) assert.match(of(d), /1 DEAT Y/, d);
 });
 
 test('a burial that starts with a date keeps the date and the cemetery, and a house stays out', () => {
