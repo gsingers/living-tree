@@ -1,9 +1,10 @@
 // The film: short chapters, told by the tree itself, the family's photographs and the map.
 import { Run, GONE, h, icon, show } from './run.js';
 import { addStyle } from './style.js';
-import { chapters, photos, plan, years, seconds, lineTime, yearText, cardYear, tickText, REST, TITLE } from './plan.js';
+import { chapters, photos, plan, years, seconds, lineTime, yearText, cardYear, tickText, chapterHistYear, chapterEvents, titleHold, REST, TITLE } from './plan.js';
+import { eventsForYear } from './history.js';
 import { createDirector } from './direct.js';
-import { BY_ID, CONFIG } from '../data.js';
+import { TREE, BY_ID, CONFIG } from '../data.js';
 import { HAS_BOOK, BOOK_TITLE } from '../ui/facts.js';
 import { openMaker } from '../ui/make.js';
 import { canJoin, canKeep } from '../family/state.js';
@@ -49,7 +50,7 @@ export function createFilm(host, app) {
     addStyle();
     const tool = (name, label, f, extra = {}) => h('button', { type: 'button', class: 'st-btn', onclick: f, 'aria-label': extra.aria }, icon(name), h('span', null, label));
     const u = ui = {};
-    u.tagYear = h('b', { class: 'st-fell' }); u.tagName = h('span', { class: 'st-fell' }); u.tag = h('div', { class: 'st-tag' }, u.tagYear, u.tagName);
+    u.tagYear = h('b', { class: 'st-fell' }); u.tagName = h('span', { class: 'st-fell' }); u.tagHist = h('p', { class: 'st-tag-hist' }); u.tag = h('div', { class: 'st-tag' }, h('div', { class: 'st-tag-row' }, u.tagYear, u.tagName), u.tagHist);
     u.cap = h('div', { class: 'st-cap', 'aria-live': 'polite' }); u.fill = h('i'); u.stage = h('div');
     u.ticks = chapters.map((c, i) => h('button', { type: 'button', 'aria-label': [yearText(c), c.title].filter(Boolean).join('. '), title: c.title, onclick: () => go(i) }, tickText(c)));
     u.back = tool('back', 'Back', () => film.prev()); u.hold = tool('pause', 'Pause', () => film.pause()); u.next = tool('next', 'Next', () => film.next());
@@ -86,8 +87,27 @@ export function createFilm(host, app) {
   function go(i) {
     if (!on) return; run?.end(); drift = null; at = i = Math.max(0, Math.min(chapters.length - 1, i)); ended = false; ui.root.classList.remove('st-done');
     const c = chapters[i], p = plan[i], y = years[i], total = seconds[i], scene = h('div', { class: 'st-scene' }), u = ui;
-    let shown = null; const long = c.when === undefined && (c.yearEnd ?? c.year) - c.year >= 40; // the year only counts up when a chapter covers a lifetime
-    run = new Run(t => { const k = Math.min(1, t / total); u.fill.style.transform = 'scaleX(' + (i + k) / chapters.length + ')'; if (drift) { const e = Math.min(1, (t - drift.at) / drift.T); engine.setYear(drift.from + (drift.to - drift.from) * e); if (e >= 1) drift = null; } const v = long ? String(Math.round(c.year + (c.yearEnd - c.year) * Math.min(1, Math.max(0, (t - TITLE) / (total - TITLE - 1))))) : yearText(c); if (v !== shown) u.tagYear.textContent = shown = v; });
+    let shown = null, lastHistY = null, lastHistAt = -10; const long = c.when === undefined && (c.yearEnd ?? c.year) - c.year >= 40; // the year only counts up when a chapter covers a lifetime
+    const baseHistY = chapterHistYear(c), cardEvts = chapterEvents(c, 2), holdT = titleHold(c);
+    const setHistWhisper = yrNum => {
+      if (CONFIG.filmHistory === false || yrNum == null) { u.tagHist.textContent = ''; u.tagHist.classList.remove('st-has'); return; }
+      const ev = eventsForYear(yrNum, { custom: TREE.history, max: 1 })[0] || '';
+      if (!ev) { u.tagHist.textContent = ''; u.tagHist.classList.remove('st-has'); return; }
+      u.tagHist.textContent = yrNum + ': ' + curl(ev);
+      u.tagHist.classList.add('st-has');
+    };
+    setHistWhisper(long ? c.year : baseHistY);
+    run = new Run(t => {
+      const k = Math.min(1, t / total);
+      u.fill.style.transform = 'scaleX(' + (i + k) / chapters.length + ')';
+      if (drift) { const e = Math.min(1, (t - drift.at) / drift.T); engine.setYear(drift.from + (drift.to - drift.from) * e); if (e >= 1) drift = null; }
+      const curY = Math.round(c.year + (c.yearEnd - c.year) * Math.min(1, Math.max(0, (t - holdT) / Math.max(1, total - holdT - 1))));
+      const v = long ? String(curY) : yearText(c);
+      if (v !== shown) u.tagYear.textContent = shown = v;
+      if (long && CONFIG.filmHistory !== false && curY !== lastHistY && (lastHistY === null || t - lastHistAt >= 1.8)) {
+        lastHistY = curY; lastHistAt = t; setHistWhisper(curY);
+      }
+    });
     u.tag.classList.toggle('st-long', long);
     if (paused) setPaused(false);
     u.stage.append(scene); u.photo = null; u.tag.classList.remove('st-on'); u.tagName.textContent = c.title; u.back.disabled = u.hold.disabled = false; u.next.disabled = i === chapters.length - 1;
@@ -96,14 +116,15 @@ export function createFilm(host, app) {
     R.onEnd(() => { scene.classList.add('st-out'); setTimeout(() => scene.remove(), 800); for (const q of [...u.cap.children]) clean(q); sound()?.duck(false); sound()?.hush?.(); });
     const keepMap = mapUp && p.map?.from === 0; if (!keepMap) mapOff();
     engine.highlight(null); engine.setLabels('none'); held = true; wanted = 'none'; engine.setOrbit(!p.photos.some(q => q.from === 0));
-    R.go(() => tell(R, { c, p, y, i, total, scene, clean })).then(v => { if (v !== GONE && R.alive && on && i < chapters.length - 1) go(i + 1); });
+    R.go(() => tell(R, { c, p, y, i, total, scene, clean, cardEvts, histYear: baseHistY, holdT })).then(v => { if (v !== GONE && R.alive && on && i < chapters.length - 1) go(i + 1); });
   }
 
-  async function tell(R, { c, p, y, i, total, scene, clean }) {
+  async function tell(R, { c, p, y, i, total, scene, clean, cardEvts, histYear, holdT }) {
     const say = p.mood, mood = k => { const m = typeof say === 'string' ? (k === 0 ? say : null) : say[k]; if (m) sound()?.setMood(m); }, cues = direct(c), last = c.lines.length - 1;
     const firstPics = p.photos.find(q => q.from === 0); mood(0);
     // the title, while time moves to the right year
-    const card = h('div', { class: 'st-card' }, cardYear(c) && h('b', { class: 'st-fell' + (cardYear(c).length > 5 ? ' st-wordy' : '') }, cardYear(c)), h('h2', { class: 'st-fell' }, c.title)); scene.append(card); show(card);
+    const histBlock = cardEvts.length && histYear != null ? h('div', { class: 'st-hist' }, h('span', { class: 'st-hist-yr' }, 'In ' + histYear), h('ul', { class: 'st-hist-list' }, cardEvts.map(ev => h('li', null, curl(ev))))) : null;
+    const card = h('div', { class: 'st-card' }, cardYear(c) && h('b', { class: 'st-fell' + (cardYear(c).length > 5 ? ' st-wordy' : '') }, cardYear(c)), h('h2', { class: 'st-fell' }, c.title), histBlock); scene.append(card); show(card);
     // each chapter dissolves in from the last, already in its own year, so nothing has to race to get there
     if (!mapUp) engine.dissolve(); const moved = Promise.resolve(engine.setYear(y.from));
     frameFor(!!firstPics); const mapFirst = p.map?.from === 0; let map = false;
@@ -114,7 +135,7 @@ export function createFilm(host, app) {
       if (cues.open) await cues.open(S); else if (mapFirst) engine.flyTo(c.focus.find(id => BY_ID.has(id)), { duration: 4 }); else look(c.shot, c.focus);
       if (!cues.open && !mapFirst && ['person', 'pair', 'family', 'roots'].includes(c.shot)) { engine.highlight(c.focus); names('few'); }
     });
-    await R.wait(mapFirst ? TITLE - 1.1 : TITLE - .5);
+    await R.wait(mapFirst ? holdT - 1.1 : holdT - .5);
     if (mapFirst) map = await mapOn(p.map, c, R); clean(card); show(ui.tag);
     if (y.to > y.from) { if (calm()) engine.setYear(y.to); else if (!mapUp) { if (cues.grow) engine.growTo(y.to, cues.grow); else drift = { from: engine.getYear(), to: y.to, at: R.time, T: Math.max(2, total - R.time - 4) }; } }
     await R.wait(.6); held = false; ui.photo = firstPics || null; names();

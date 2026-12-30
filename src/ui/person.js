@@ -2,9 +2,9 @@
 import {TREE} from '../tree.js'; const PH = TREE.photos;
 import {PEOPLE, BY_ID, HOME, PARTNER, parentsOf, childrenOf, spousesOf, siblingsOf, shortDate} from '../data.js';
 import {relation, bond} from '../kin.js';
-import {h, btn} from './dom.js';
+import {h, btn, icon} from './dom.js';
 const shown = id => !BY_ID.get(id)?.living; // of the living, only a name and family links
-import {pretty, ageLine, toBoth, toHeart, cap, yearsLabel, calledName, hearts, heartName} from './facts.js';
+import {pretty, ageLine, toBoth, toHeart, cap, yearsLabel, calledName, hearts, heartName, hasNotable, notableLinks} from './facts.js';
 
 export const portrait = id => !shown(id) ? '' : PH.portraits?.[id] || '';
 const photosOf = id => !shown(id) ? [] : (PH.gallery || []).filter(g => (g.people || []).includes(id));
@@ -35,12 +35,13 @@ export function personCard(id, {go, connect, zoom, remove, gifts}) { // gifts(id
     row('Brothers and sisters', siblingsOf(id).sort((a, b) => BY_ID.get(a).year - BY_ID.get(b).year), i => { const t = relation(i, id)?.text || ''; return /^half|^step|foster|guardian/.test(t) ? t : ''; });
     const facts = h('dl', {class: 'ui-facts'}), fact = (k, ...v) => { v = v.filter(Boolean); if (v.length) facts.append(h('dt', null, k), h('dd', null, v.map((t, i) => [i ? ', ' : '', h('bdi', null, t)]))); }; // each part keeps its own direction, so a date beside an Arabic or Hebrew name stays in order
     if (!quiet) { fact('Born', p.birth, p.birthPlace); fact('Died', p.death, p.deathPlace); fact('Buried', p.burial); for (const s of p.spouses) if (!BY_ID.get(s.id)?.living && (s.married || s.place)) fact('Married', calledName(BY_ID.get(s.id)), s.married, s.place); }
-    const kin = toBoth(id).map(cap), age = ageLine(p);
+    const kin = toBoth(id).map(cap), age = ageLine(p), notable = hasNotable(p), nLinks = notable ? notableLinks(p.notable) : [], nSummary = notable && p.notable?.summary ? String(p.notable.summary) : '';
     const aim = id === HOME ? (relation(id, PARTNER) ? PARTNER : null) : toHeart(id) ? HOME : null;
     box.append(
       h('div', {class: 'ui-hero'}, img && h('button', {type: 'button', class: 'ui-oval', 'aria-label': 'See the photo of ' + pretty(p.name) + ' larger', onclick: () => pics.length ? zoom(pics, Math.max(0, pics.findIndex(g => g.kind === 'portrait'))) : zoom([{src: img, caption: pretty(p.name), people: [id]}], 0)}, h('img', {src: img, alt: ''})), !img && spark(p),
-        h('div', null, h('h2', {class: 'ui-h'}, pretty(p.name)), h('p', {class: 'ui-years'}, quiet && !p.added ? 'Private' : cap(yearsLabel(p))), age && h('p', {class: 'ui-age'}, age))),
+        h('div', null, notable && h('p', {class: 'ui-notable-badge'}, icon('star'), h('span', null, 'Notable')), h('h2', {class: 'ui-h'}, pretty(p.name)), h('p', {class: 'ui-years'}, quiet && !p.added ? 'Private' : cap(yearsLabel(p))), age && h('p', {class: 'ui-age'}, age))),
       h('p', {class: 'ui-kin'}, (hearts.includes(id) ? ['At the heart of this tree', ...kin] : kin).map(k => h('b', null, k + '.'))),
+      notable && (nSummary || nLinks.length) ? h('section', {class: 'ui-sec ui-notable-sec'}, h('h3', null, 'Notable person'), nSummary && h('p', {class: 'ui-story ui-bio'}, nSummary), nLinks.length ? h('div', {class: 'ui-notable-links'}, nLinks.map(lk => h('a', {href: lk.url, target: '_blank', rel: 'noopener noreferrer', class: 'ui-notable-ext'}, lk.label, ' \u2197'))) : '') : '',
       !quiet && p.bio ? h('p', {class: 'ui-story ui-bio' + (p.bio.length < 140 ? ' ui-short' : '')}, p.bio) : '',
       ...(gifts?.(id) || []),
       connect ? h('div', {class: 'ui-acts'}, aim && btn('Trace the light to ' + heartName(aim), () => connect(id, aim), {icon: 'star', class: 'ui-line'}), PEOPLE.length > 1 && btn('Compare with someone', () => connect(id, null), {icon: 'link', class: 'ui-line'})) : '',

@@ -1,6 +1,6 @@
 // Reads the family out of the page, and works out what the tree needs to know about each person.
 // The family lives in <script type="application/json" id="tree-data">. Nothing about any family is in the code.
-import {guard} from './import/privacy.js';
+import {guard, sanitizeNotable} from './import/privacy.js';
 
 const HEART_YEAR = 1869, TOP_YEAR = 2026, DEPTH = 289; // the drawing was made for these years. Every family is fitted to them.
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -28,7 +28,9 @@ const picture = s => typeof s === 'string' && /^data:image\//i.test(s), WORDS = 
 const MAX_PEOPLE = 20000, MAX_SPOUSES = 20;
 function person(p) {
   const words = {}; for (const k of WORDS) words[k] = text(p[k]);
-  return {...p, ...words, id: text(p.id), sex: ['M', 'F'].includes(p.sex) ? p.sex : 'U', loved: p.loved === true, familyFirst: p.familyFirst === true || undefined, via: object(p.via), living: typeof p.living === 'boolean' ? p.living : undefined, order: Number.isFinite(p.order) ? p.order : undefined, x: undefined, confidence: ['high', 'medium', 'low'].includes(p.confidence) ? p.confidence : 'high',
+  const {notable: rawNotable, ...rest} = p;
+  const notable = p.living === true ? undefined : sanitizeNotable(rawNotable);
+  return {...rest, ...words, id: text(p.id), sex: ['M', 'F'].includes(p.sex) ? p.sex : 'U', loved: p.loved === true, familyFirst: p.familyFirst === true || undefined, via: object(p.via), living: typeof p.living === 'boolean' ? p.living : undefined, order: Number.isFinite(p.order) ? p.order : undefined, x: undefined, confidence: ['high', 'medium', 'low'].includes(p.confidence) ? p.confidence : 'high', ...(notable && {notable}),
     parents: [...new Set((Array.isArray(p.parents) ? p.parents : [p.parents]).map(text).filter(Boolean))].slice(0, 2), spouses: list(p.spouses).slice(0, MAX_SPOUSES).map(s => ({...object(s), id: text(s?.id ?? s), married: text(s?.married), place: text(s?.place), ended: s?.ended === true || undefined, wed: typeof s?.wed === 'boolean' ? s.wed : undefined})),
     sources: list(p.sources).filter(s => s && typeof s === 'object').map(s => ({...s, title: text(s.title), url: text(s.url)})), conflicts: list(p.conflicts).map(text).filter(Boolean)};
 }
@@ -36,12 +38,13 @@ function person(p) {
 // raw: {config, people, photos, story, journeys, book}. Everything but people is optional. Pure: no page needed.
 export function prepare(raw) {
   raw = object(raw); const given = object(raw.config), today = new Date().getFullYear(), photos = object(raw.photos);
-  const config = {title: 'The Living Tree', family: 'Our family', now: today, dedication: null, bookTitle: '', sample: false, ...given};
+  const config = {title: 'The Living Tree', family: 'Our family', now: today, dedication: null, bookTitle: '', sample: false, filmHistory: true, ...given};
+  config.filmHistory = given.filmHistory !== false;
   for (const k of ['title', 'family', 'bookTitle']) config[k] = text(given[k]) || (k === 'title' ? 'The Living Tree' : k === 'family' && given[k] === undefined ? 'Our family' : ''); if (config.id !== undefined) config.id = text(config.id);
   if (!Number.isInteger(config.now) || config.now < 1000 || config.now > 2200) config.now = today;
   const known = [], seenIds = new Set(); for (const p of list(raw.people)) { if (known.length >= MAX_PEOPLE) break; const q = p && typeof p === 'object' ? person(p) : null; if (q?.id && !seenIds.has(q.id)) { seenIds.add(q.id); known.push(q); } }
   // The last guard, with the one rule the maker and the build use too. Of anyone who may be living, only the name and the family links go further than this.
-  const safe = guard({config: {shows: given.shows}, people: known, photos: {portraits: object(photos.portraits), gallery: list(photos.gallery).filter(g => g && typeof g === 'object')}, journeys: raw.journeys}, {now: config.now}), living = safe.living, people = safe.raw.people.map(person);
+  const safe = guard({config: {shows: given.shows}, people: known, photos: {portraits: object(photos.portraits), gallery: list(photos.gallery).filter(g => g && typeof g === 'object')}, journeys: raw.journeys, ...(raw.history !== undefined && {history: raw.history})}, {now: config.now}), living = safe.living, people = safe.raw.people.map(person);
   const by = new Map(people.map(p => [p.id, p]));
   for (const p of people) { p.parents = p.parents.filter(i => by.has(i) && i !== p.id).slice(0, 2); p.spouses = p.spouses.filter(s => by.has(s.id) && s.id !== p.id); }
   for (const p of people) for (const s of p.spouses) { const o = by.get(s.id); const z = o.spouses.find(z => z.id === p.id); if (!z) o.spouses.push({...s, id: p.id}); else { z.married ||= s.married; z.place ||= s.place; z.ended ||= s.ended; z.wed ??= s.wed; } }
@@ -69,7 +72,7 @@ export function prepare(raw) {
   const portraits = Object.assign(Object.create(null), Object.fromEntries(Object.entries(safe.raw.photos.portraits).filter(([, s]) => picture(s))));
   const gallery = safe.raw.photos.gallery.filter(g => picture(g.src)).map(g => ({...g, id: text(g.id), caption: text(g.caption), short: text(g.short), people: list(g.people).map(text)}));
   const voice = Object.assign(Object.create(null), Object.fromEntries(Object.entries(object(raw.voice)).filter(([, v]) => Array.isArray(v) && typeof v[0] === 'string' && /^data:/i.test(v[0]) && Number.isFinite(v[1])))), pages = list(raw.book).filter(b => b && typeof b === 'object'), whole = v => v && typeof v === 'object' && !Array.isArray(v) ? v : null;
-  return {config, people, familyFirst: guessFamilyFirst(people), heartYear: H, firstYear: first, now: config.now, toDrawn, toReal, photos: {portraits, gallery}, story: whole(raw.story), journeys: whole(safe.raw.journeys), book: pages.length ? pages : null, voice};
+  return {config, people, familyFirst: guessFamilyFirst(people), heartYear: H, firstYear: first, now: config.now, toDrawn, toReal, photos: {portraits, gallery}, story: whole(raw.story), journeys: whole(safe.raw.journeys), book: pages.length ? pages : null, voice, history: safe.raw.history || null};
 }
 
 // With no choice made, the heart is the couple with the most known family both above and below them.

@@ -23,8 +23,16 @@ const CSS = `
 .st-card{position:absolute;left:var(--side);bottom:7vh;right:var(--side);opacity:0;transition:opacity 1s;text-shadow:0 0 30px #05080a,0 2px 14px #05080a}
 .st-card.st-on{opacity:1}.st-card b{display:block;font-size:clamp(84px,15vh + 3vw,250px);line-height:.86;color:var(--gold);letter-spacing:-.01em;transform:translateY(24px);transition:transform 3.4s cubic-bezier(.1,.7,.2,1);text-shadow:0 0 60px rgba(255,160,60,.28),0 2px 14px #05080a}
 .st-card b.st-wordy{font-size:clamp(46px,6.4vw + 2vh,120px);line-height:1}.st-card.st-on b,.st-card.st-on h2{transform:none}.st-card h2{font-size:clamp(38px,5.4vw,96px);line-height:1.05;margin-top:.22em;text-wrap:balance;transform:translateY(34px);transition:transform 3.8s cubic-bezier(.1,.7,.2,1)}
+.st-hist{margin-top:clamp(14px,2.2vh,26px);max-width:44em;opacity:0;transform:translateY(14px);transition:opacity 1.2s .55s,transform 1.8s .55s var(--ease)}
+.st-card.st-on .st-hist{opacity:1;transform:none}
+.st-hist-yr{display:block;font:italic 400 clamp(14px,1.05vw,18px)/1.3 "IM Fell English",Georgia,serif;color:rgba(255,205,130,.85);letter-spacing:.04em;margin-bottom:.25em}
+.st-hist-list{list-style:none;margin:0;padding:0;display:grid;gap:.25em;color:var(--mute);font-size:clamp(15px,1.2vw,21px);line-height:1.38}
+.st-hist-list li{position:relative;padding-left:1em}.st-hist-list li::before{content:"";position:absolute;left:0;top:.58em;width:.36em;height:1px;background:rgba(255,205,130,.55)}
 .st-card::before{content:"";position:absolute;z-index:-1;inset:-34vh -10vw -12vh calc(var(--side)*-1.2);background:radial-gradient(64% 62% at 24% 62%,rgba(4,7,8,.86),rgba(4,7,8,.66) 34%,rgba(4,7,8,.3) 66%,rgba(4,7,8,.08) 88%,rgba(4,7,8,0))}
-.st-tag{position:absolute;left:var(--side);top:calc(var(--top) + 2.6vh);display:flex;align-items:center;gap:.7em;font-size:clamp(22px,1.75vw,34px);line-height:1.2;opacity:0;transform:translateX(-10px);transition:opacity .8s,transform .9s var(--ease);text-shadow:0 0 12px #05080a,0 0 4px #05080a,0 1px 5px #05080a;pointer-events:none}
+.st-tag{position:absolute;left:var(--side);top:calc(var(--top) + 2.6vh);display:flex;flex-direction:column;align-items:flex-start;gap:.18em;font-size:clamp(22px,1.75vw,34px);line-height:1.2;opacity:0;transform:translateX(-10px);transition:opacity .8s,transform .9s var(--ease);text-shadow:0 0 12px #05080a,0 0 4px #05080a,0 1px 5px #05080a;pointer-events:none;max-width:min(54vw,720px)}
+.st-tag-row{display:flex;align-items:center;gap:.7em}
+.st-tag-hist{display:none;margin:0;font-size:clamp(13px,1vw,16px);line-height:1.35;color:var(--mute);opacity:.86;max-width:46ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-tag-hist.st-has{display:block}
 .st-tag::before{content:"";position:absolute;z-index:-1;inset:-2.6em -5em -2.4em calc(var(--side)*-1);background:radial-gradient(75% 60% at 34% 46%,rgba(4,7,8,.66),rgba(4,7,8,.4) 45%,rgba(4,7,8,.1) 80%,rgba(4,7,8,0))}.st-tag.st-on{opacity:1;transform:none}.st-tag b{color:var(--gold);font-size:1.3em;font-weight:400;white-space:nowrap}.st-tag.st-long b{min-width:2.1em}.st-tag b:empty{display:none}.st-tag b:empty+span{padding-left:0}.st-tag b:empty+span::before{display:none}.st-tag span{position:relative;padding-left:.75em}.st-tag span::before{content:"";position:absolute;left:0;top:.02em;bottom:-.02em;width:1.5px;background:linear-gradient(rgba(255,205,130,.1),#ffcd82,rgba(255,205,130,.1))}
 .st-cap{position:absolute;left:0;right:0;bottom:calc(var(--low) - 2.2vh);transform:translateY(100%);padding:0 var(--side);text-align:center;pointer-events:none}
 .st-cap p{position:absolute;left:var(--side);right:var(--side);top:0;margin:0 auto;max-width:33em;font-size:clamp(24px,2.12vw,40px);line-height:1.36;text-wrap:balance;opacity:0;transform:translateY(9px);transition:opacity .45s,transform .7s var(--ease)}
@@ -103,8 +111,9 @@ const CSS = `
 @media (max-height:600px) and (max-aspect-ratio:1/1){.st-title h1.st-three-up{font-size:calc(var(--k,1)*clamp(44px,14vw,130px))}}
 @media (max-height:560px) and (min-aspect-ratio:1/1){.st-card{bottom:46px}.st-card b{font-size:clamp(64px,22vh,96px)}.st-pic figcaption{margin:9px -12px 0;line-height:1.25}}
 @media (max-height:560px) and (min-aspect-ratio:1/1){.st-film:not(.st-done){--low:31vh}}
-@media (max-height:560px){.st-ticks button{height:50px}.st-cap p{font-size:20px}.st-btn{min-height:44px}.st-ctl{bottom:0}.st-gate{gap:10px;padding-bottom:14px}}
+@media (max-height:560px){.st-ticks button{height:50px}.st-cap p{font-size:20px}.st-btn{min-height:44px}.st-ctl{bottom:0}.st-gate{gap:10px;padding-bottom:14px}.st-tag-hist{display:none!important}}
+@media (max-aspect-ratio:1/1){.st-tag-hist{display:none!important}}
 @media (max-width:480px){.st-ctl{gap:2px}.st-tag{font-size:20px}.st-corner .st-btn span:not(.st-i){display:none}}
-@media (prefers-reduced-motion:reduce){.st-film .st-pics .st-pic{animation:none}.st-bar{transition:none}.st-card b,.st-card h2{transform:none;transition:none}.st-gate>*,.st-title>*,.st-end>*{animation-duration:.01s!important;animation-delay:0s!important}.st-print,.st-quote blockquote,.st-cap p,.st-tag{transition-duration:.01s!important}}
+@media (prefers-reduced-motion:reduce){.st-film .st-pics .st-pic{animation:none}.st-bar{transition:none}.st-card b,.st-card h2,.st-hist{transform:none;transition:none}.st-gate>*,.st-title>*,.st-end>*{animation-duration:.01s!important;animation-delay:0s!important}.st-print,.st-quote blockquote,.st-cap p,.st-tag{transition-duration:.01s!important}}
 `;
 export function addStyle() { if (document.getElementById('st-style')) return; const s = document.createElement('style'); s.id = 'st-style'; s.textContent = CSS; document.head.append(s); }

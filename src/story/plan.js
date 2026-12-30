@@ -1,10 +1,11 @@
 // How long each part of the film stays up, and what each chapter asks of the music, the map and the photographs.
 import { STORY } from './auto.js';
-import { TREE, HOME, PARTNER, PEOPLE, BY_ID } from '../data.js';
+import { TREE, CONFIG, HOME, PARTNER, PEOPLE, BY_ID } from '../data.js';
 import { JOURNEYS } from '../journeys/auto.js';
 import { pathBetween } from '../kin.js';
+import { eventsForYear } from './history.js';
 import * as time from './time.js';
-export { TITLE, REST } from './time.js';
+export { TITLE, HIST_EXTRA, REST } from './time.js';
 
 const VOICE = TREE.voice || {}, spoken = key => VOICE[key]?.[1] || 0, known = new Set((JOURNEYS.journeys || []).map(j => j.id));
 export const HAS_VOICE = Object.keys(VOICE).length > 0, COUPLE = [HOME, PARTNER].filter(Boolean);
@@ -40,7 +41,18 @@ export const plan = chapters.map(c => {
   const mood = MOODS.includes(c.mood) ? c.mood : c.mood && typeof c.mood === 'object' ? c.mood : c.kind === 'dark' ? { 0: 'crown', 1: 'quiet', 3: 'trunk' } : MOOD[c.kind] || 'trunk';
   return { mood, photos: spread, quotes: quotes(c), map: c.shot === 'journey' ? { id: c.journey, from: 0, to: n - 1 } : null };
 });
-export const seconds = chapters.map(c => time.chapterTime(c, spoken));
+export const chapterHistYear = c => {
+  if (CONFIG.filmHistory === false || c.when === '' || c.when === 'Today') return null;
+  if (c.when === undefined) return Number.isInteger(c.year) ? c.year : null;
+  const m = String(c.when).match(/\b(\d{4})\b/);
+  return m ? +m[1] : null;
+};
+export const chapterEvents = (c, max = 2) => {
+  const y = chapterHistYear(c);
+  return y == null ? [] : eventsForYear(y, { custom: TREE.history, max });
+};
+export const titleHold = c => time.TITLE + (chapterEvents(c, 2).length ? time.HIST_EXTRA : 0);
+export const seconds = chapters.map(c => time.chapterTime(c, spoken, chapterEvents(c, 2).length ? time.HIST_EXTRA : 0));
 export const filmMinutes = Math.max(1, Math.round(seconds.reduce((a, b) => a + b, 0) / 60));
 // words for the year: '' when there is no year to tell
 export const yearText = c => c.when ?? (c.yearEnd && c.yearEnd !== c.year ? c.year + ' to ' + c.yearEnd : String(c.year)), cardYear = c => c.when ?? String(c.year);

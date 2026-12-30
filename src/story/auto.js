@@ -240,6 +240,25 @@ export function writeFilm(tree, trips = {}) {
     const l = people.filter(p => (named(p) || baby(p)) && sure(p) && !hidden(p) && young(p, 10)), n = l.length; if (n) add({ id: 'small-lights', kind: 'lost', shot: n > 1 ? 'overview' : 'person', year: now, when: '', title: n > 1 ? 'The small lights' : 'A small light', lines: n > 1 ? [cap(count(n)) + ' children in this tree did not live to be ten.', pick(['They have their places here, as bright as anyone.', 'Somebody wrote them down, so that we would know.'])] : [baby(l[0]) || unborn(l[0]) ? came(l[0]) : full(l[0]) + ' was born ' + born(l[0]).text + ', and did not live to be ten.', 'A short life is still a whole life. The light stays on.'], focus: l.map(p => p.id), linger: { 0: 1.5, 1: 1.5 }, score: 5.8 }, 'late');
   }
 
+  // ---- notable deceased relatives
+  {
+    const notables = people.filter(p => !hidden(p) && p.notable && named(p)).sort((x, y) => near(y.id) - near(x.id) || yearOf(x) - yearOf(y)).slice(0, 4);
+    if (notables.length) {
+      const n = notables.length, ys = notables.map(p => yearOf(p)), nYears = notables.map(p => born(p)?.y).filter(Boolean);
+      const tidyNote = s => { const t = String(s || '').replace(/\s+/g, ' ').replace(/\s*—\s*/g, ', ').replace(/\.\.+/g, '.').trim(); if (!t) return ''; const first = t.match(/^.{1,110}?[.!?](?=\s|$)/)?.[0] || (t.length <= 105 ? t : t.slice(0, 102).replace(/\s+\S*$/, '') + '…'); return first.replace(/[.!?]+$/, ''); };
+      const lines = [n === 1 ? 'One light in this tree left a wider mark.' : cap(count(n)) + ' lights in this tree left a wider mark.'];
+      for (const p of notables) {
+        const b = born(p), d = died(p), rel = isHeart(p.id) ? '' : toHeart(p), snip = p.notable?.summary ? tidyNote(p.notable.summary) : '';
+        const span = b && d ? ' (' + b.y + ' to ' + d.y + ')' : b ? ' (born ' + b.y + ')' : '';
+        let line = full(p) + span + (rel ? ', ' + rel : '');
+        if (snip && (line.length + snip.length + 3) <= 205) line += ': ' + snip;
+        lines.push(line.replace(/[.!?]+$/, '') + '.');
+      }
+      lines.push(n === 1 ? 'This name travelled beyond the family.' : 'Their names travelled beyond the family.');
+      add({ id: 'notable-lights', kind: n === 1 ? 'person' : 'family', shot: n === 1 ? 'person' : 'overview', year: Math.min(...ys), yearEnd: Math.max(...ys), when: nYears.length ? undefined : '', title: 'Notable lights', lines: lines.slice(0, 6), focus: notables.map(p => p.id), score: 7.4 }, 'time');
+    }
+  }
+
   // ---- the crown, up to today
   if ([...after.values()].some(d => d > 1)) {
     const gens = []; for (const d of after.values()) gens[d] = (gens[d] || 0) + 1; const word = d => d === 1 ? ['child', 'children'] : ['great-'.repeat(d - 2) + 'grandchild', 'great-'.repeat(d - 2) + 'grandchildren'], bits = gens.map((n, d) => n && d < 5 ? many(n, ...word(d)) : '').filter(Boolean), living = people.filter(p => p.living).length;

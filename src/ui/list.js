@@ -1,8 +1,8 @@
 // Everyone, as a plain list. The way in for anyone who cannot use the tree.
 import {everyone, BY_ID, HOME, PARTNER, childrenOf, parentsOf, spousesOf} from '../data.js';
-import {h} from './dom.js';
+import {h, icon} from './dom.js';
 import {find} from './search.js';
-import {pretty, calledName, possessive, yearsLabel, diedYoung, hearts, heartName, heartNames} from './facts.js';
+import {pretty, calledName, possessive, yearsLabel, diedYoung, hearts, heartName, heartNames, HAS_NOTABLE, hasNotable} from './facts.js';
 
 const byYear = (x, y) => BY_ID.get(x).year - BY_ID.get(y).year;
 // The heart, then a group for each of their children, then one for each parent's side, then anyone left.
@@ -24,17 +24,26 @@ function groups() {
 }
 export function buildList({go, gifts}) { // gifts: a button to what the family added, when a website keeps that
   return box => {
-    const row = id => { const p = BY_ID.get(id); return h('li', null, h('button', {type: 'button', onclick: () => go(id)}, h('span', null, pretty(p.name)), h('small', null, yearsLabel(p)))); };
+    let onlyNotable = false;
+    const row = id => { const p = BY_ID.get(id), star = hasNotable(p); return h('li', null, h('button', {type: 'button', onclick: () => go(id)}, h('span', {class: 'ui-row-name'}, pretty(p.name), star && h('span', {class: 'ui-nstar', 'aria-hidden': 'true', title: 'Notable person'}, icon('star')), star && h('span', {class: 'ui-sr'}, ' (notable)')), h('small', null, yearsLabel(p)))); };
     const out = h('div', {style: 'margin-top:18px'}), say = h('p', {class: 'ui-mute', 'aria-live': 'polite', style: 'margin-top:12px'});
     const input = h('input', {type: 'search', class: 'ui-input', 'aria-label': 'Search everyone', placeholder: 'Search by name or year', autocomplete: 'off', spellcheck: 'false'});
+    const pill = HAS_NOTABLE && h('button', {type: 'button', class: 'ui-pill', 'aria-pressed': 'false', onclick: () => { onlyNotable = !onlyNotable; pill.setAttribute('aria-pressed', String(onlyNotable)); draw(); }}, icon('star'), h('span', null, 'Notable'));
     const all = groups(), count = everyone().length, few = count <= 24;
     const draw = () => {
       const q = input.value.trim();
-      if (q) { const ids = find(q, 200); say.textContent = ids.length ? (ids.length === 200 ? 'The first 200 found' : ids.length + ' found') : 'No one by that name yet.'; out.replaceChildren(h('ul', {class: 'ui-rows'}, ids.map(row))); return; }
+      const match = id => !onlyNotable || hasNotable(BY_ID.get(id));
+      if (q) { const ids = find(q, 200).filter(match); say.textContent = ids.length ? (ids.length === 200 ? 'The first 200 found' : ids.length + ' found') : onlyNotable ? 'No notable person matches that search.' : 'No one by that name yet.'; out.replaceChildren(h('ul', {class: 'ui-rows'}, ids.map(row))); return; }
+      if (onlyNotable) {
+        const ids = everyone().filter(hasNotable).sort(byYear).map(p => p.id);
+        say.textContent = ids.length === 1 ? 'One notable person. Oldest first.' : ids.length.toLocaleString('en-US') + ' notable people. Oldest first.';
+        out.replaceChildren(h('ul', {class: 'ui-rows'}, ids.map(row)));
+        return;
+      }
       say.textContent = count === 1 ? 'One person so far.' : count.toLocaleString('en-US') + ' people, by family line. Oldest first.';
       out.replaceChildren(...all.map(({label, ids}) => { const d = h('details', {class: 'ui-group'}, h('summary', null, h('span', null, label), h('small', null, String(ids.length)))), fill = () => { if (d.open && !d.querySelector('ul')) d.append(h('ul', {class: 'ui-rows'}, ids.map(row))); }; d.addEventListener('toggle', fill); if (few) { d.open = true; fill(); } return d; }));
     };
     input.addEventListener('input', draw); draw();
-    box.append(h('h2', {class: 'ui-h'}, 'Everyone'), h('div', {style: 'margin-top:18px'}, input), gifts ? h('div', {class: 'ui-acts', style: 'margin-top:12px'}, gifts) : '', say, out);
+    box.append(h('h2', {class: 'ui-h'}, 'Everyone'), h('div', {class: HAS_NOTABLE ? 'ui-list-bar' : '', style: 'margin-top:18px'}, input, pill), gifts ? h('div', {class: 'ui-acts', style: 'margin-top:12px'}, gifts) : '', say, out);
   };
 }

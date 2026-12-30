@@ -39,8 +39,8 @@ export async function createEngine(host){
  // ---- build
  const world=makeWorld(U,Q,rand);scene.add(world.group);const limbMat=limbMaterial(U,Q);const limbGeo=limbGeometry(L.limbs,Q);const limbMesh=new THREE.Mesh(limbGeo,limbMat);limbMesh.frustumCulled=false;limbMesh.renderOrder=2;scene.add(limbMesh);
  const people=makePeople(U,CAP);scene.add(people);
- const rankOf=(p,i)=>i===L.HA||i===L.HB?1:L.kind[i]==='crown'?.72:L.kind[i]==='core'?.7:L.kind[i]==='spouse'?.38:.16;
- const place=(i)=>{const p=PEOPLE[i],r=rankOf(p,i);sizes[i]=(i===L.HA||i===L.HB?.92:L.kind[i]==='crown'?.40+Math.min(.26,Math.sqrt(L.descN[i])*.045):L.kind[i]==='core'?.50:L.kind[i]==='spouse'?.32:.25)*(L.kind[i]!=='spouse'&&(p.spouses||[]).length&&i!==L.HA&&i!==L.HB?1.1:1);bornYear[i]=Math.min(bornAt(p.year),2022);people.set(i,pos[i],bornYear[i],sizes[i],r,hash(p.id+'s'),p.confidence==='low')};
+ const rankOf=(p,i)=>{const base=i===L.HA||i===L.HB?1:L.kind[i]==='crown'?.72:L.kind[i]==='core'?.7:L.kind[i]==='spouse'?.38:.16;return !p.living&&p.notable?Math.min(1,base+.24):base};
+ const place=(i)=>{const p=PEOPLE[i],r=rankOf(p,i),glowLift=!p.living&&p.notable?1.14:1;sizes[i]=(i===L.HA||i===L.HB?.92:L.kind[i]==='crown'?.40+Math.min(.26,Math.sqrt(L.descN[i])*.045):L.kind[i]==='core'?.50:L.kind[i]==='spouse'?.32:.25)*(L.kind[i]!=='spouse'&&(p.spouses||[]).length&&i!==L.HA&&i!==L.HB?1.1:1)*glowLift;bornYear[i]=Math.min(bornAt(p.year),2022);people.set(i,pos[i],bornYear[i],sizes[i],r,hash(p.id+'s'),p.confidence==='low')};
  for(let i=0;i<N0;i++)place(i);
  const leafList=(i,n,s)=>{const out=[],r=rng(hash(PEOPLE[i].id+'leaf'));for(let k=0;k<n;k++){const a=r()*6.283,u=r()*2-1,q=Math.sqrt(1-u*u),d=.55+r()*1.15;const e=[r()-.5,r()-.5,r()-.5,r()-.5],l=Math.hypot(...e)||1;out.push({lp:[pos[i].x,pos[i].y,pos[i].z],p:[pos[i].x+Math.cos(a)*q*d*s,pos[i].y+u*d*s*.8,pos[i].z+Math.sin(a)*q*d*s],year:bornYear[i],size:(.21+.22*r())*s,i,seed:r(),rot:e.map(x=>x/l),up:.6+.4*u})}return out};
  // leaves sit along the fine twigs that belong to each person, brighter towards the top and outside of each cluster
