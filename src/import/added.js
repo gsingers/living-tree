@@ -42,11 +42,12 @@ export function openDrawer(storage, name, path) {
     if (all.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone: all}));
   };
   return {
+    // inside: people whom the page itself holds.
     // saving: what the page shows is about to be written, so what was taken out at another address waits until the page is opened again
-    read({saving = false} = {}) {
+    read({saving = false, inside = []} = {}) {
       const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); if (!path) return mine;
       try { tell(s, mine.gone); } catch { /* full, or read only */ }
-      const beside = new Set(mine.people.flatMap(p => [...p.parents, ...p.spouses.map(x => x.id)])), gone = saving ? [] : readAdded(s.getItem(out)).gone.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
+      const taken = readAdded(s.getItem(out)).gone, known = new Set([...before(s).people.map(p => p.id), ...taken]), beside = new Set([...mine.people, ...inside].filter(p => !known.has(p.id)).flatMap(p => [...p.parents, ...p.spouses.map(x => x.id)])), gone = saving ? [] : taken.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
       return mergeAdded(moved(here) ? mine : mergeAdded(before(s), mine), {people: [], notes: [], gone});
     },
     write(d) { const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (path) tell(s, list(d.gone)); }

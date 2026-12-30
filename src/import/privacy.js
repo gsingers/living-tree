@@ -542,7 +542,8 @@ export function scrub(s, contactOnly = false, folk) {
         .trim();
 }
 // A place is history, but the number of a house in the last 110 years may be somebody's home. It goes when the town is still there to tell where it was.
-const WITH_DAY = /^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\b\s*/i;
+const WITH_DAY = /^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(\s+\d{4}\b\s*|$)/i;
+const RESTING = /\b(cemetery|churchyard|graveyard|kirkyard|burial|church|chapel|abbey|cathedral|crematorium|memorial)\b/i;
 const onStreet = t =>
   STREETS.some(([r]) => {
     r.lastIndex = 0;
@@ -551,7 +552,7 @@ const onStreet = t =>
 // "12 Mar 1950 Oak Hill Cemetery" starts with a day, and "1950 Oak Hill Cemetery" with the year of the date beside it. Neither is the number of a house
 const undated = (t, date) => {
   const y = /^\d{4}(?=\s)/.exec(t)?.[0];
-  return y && String(date || '').includes(y) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, '');
+  return y && String(date || '').includes(y) && RESTING.test(t) && !onStreet(t) ? t.slice(4).trim() : t.replace(WITH_DAY, '');
 };
 const noHouse = (s, date) => {
   const whole = scrub(s, true),
@@ -1239,9 +1240,9 @@ export function sanitizeHistory(raw) {
   return count ? out : undefined;
 }
 
-// "12 Mar 1950, private hospital": the day stays when the words beside it are left out
+// "12 Mar 1950, private hospital": the day stays when the words beside it are left out. But a year in which somebody was alive is no day of death
 const diedOn = s => {
-  if (saysNothing(s)) return '';
+  if (saysNothing(s) || (saysAlive(s) && /\b(alive|living|still|not)\b/i.test(s))) return '';
   const sure = saysAlive(s)
     ? s
         .split(/\s*,\s*/)

@@ -80,3 +80,13 @@ test('saving does not take out somebody who was taken out in another tab, as oth
   kept.clear(); put(plain, {people: [wren]}); const b = open('/b/'); assert.deepEqual(names(b.read()), ['Wren Moss']);
   open('/a/').write({people: [], notes: [], gone: [wren.id]}); assert.deepEqual(names(b.read({saving: true})), ['Wren Moss']); assert.deepEqual(names(b.read()), []);
 });
+
+test('a couple that was taken out at one address is gone at another, though each of them points at the other', () => {
+  const zed = {...person('added-zed000000000', 'Zed Vane'), parents: [], spouses: [{id: wren.id}]}, pair = [{...wren, spouses: [{id: zed.id}]}, zed];
+  kept.clear(); put(plain, {people: pair}); const a = open('/a/'); a.write(a.read()); open('/b/').write({people: [], notes: [], gone: [wren.id, zed.id]}); assert.deepEqual(names(a.read()), []);
+});
+
+test('who was taken out at one address stays in a copy that holds somebody beside them', () => {
+  kept.clear(); put(plain, {people: [wren]}); open('/tree/').write({people: [], notes: [], gone: [wren.id]});
+  const inside = [wren, {...kit, parents: [wren.id]}]; assert.deepEqual(open('/copy/').read({inside}).gone, []); assert.deepEqual(open('/copy/').read({inside: [wren]}).gone, [wren.id]);
+});

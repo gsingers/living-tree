@@ -29,8 +29,8 @@ function skeleton() { // the page as it was sent, with the big script left out u
 const page = skeleton();
 
 (function load() {
-  try { mine = DRAWER.read(); } catch { remembers = false; }
-  const inside = readAdded(document.getElementById(TAG)?.textContent), all = mergeAdded(inside, mine), {placed, waiting} = place(all.people, i => BY_ID.has(i), CONFIG.settled);
+  const inside = readAdded(document.getElementById(TAG)?.textContent); try { mine = DRAWER.read({inside: inside.people}); } catch { remembers = false; }
+  const all = mergeAdded(inside, mine), {placed, waiting} = place(all.people, i => BY_ID.has(i), CONFIG.settled);
   for (const r of all.people) first.set(r.id, shown(r)); for (const r of placed) put(r); lost = waiting; capsule = all.notes; shut = inside.gone;
 })();
 openFamily(); // what the family added on a website is laid over all of this, and is never kept here or in a saved copy
