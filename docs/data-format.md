@@ -14,6 +14,7 @@ Only `people` is needed. Everything else may be left out, and then its button is
   "photos": {},
   "book": [],
   "story": {},
+  "history": {},
   "journeys": {},
   "voice": {},
   "notes": []
@@ -33,6 +34,7 @@ Only `people` is needed. Everything else may be left out, and then its button is
 | `bookTitle` | The name on the cover of the book |
 | `id` | Any short text that is only for this tree. It keeps what visitors add to two trees apart |
 | `now` | The year to treat as today. Leave it out to use the real one |
+| `filmHistory` | Set to `false` to hide historical context events during the film. Enabled by default |
 | `sample` | `true` only for the example family |
 | `settled` | What became of people whom visitors added: `{"<hash of the added id>": "<id in this file>"}`. The text is empty when that person was taken out. It also holds the old ids of people who got a new one, and of people who were taken out, or left out with a step, foster or guardian link, in **Change this tree**. There are no names in it. The page writes this itself, so that nobody shows up twice or comes back |
 
@@ -73,6 +75,7 @@ Only `id` is needed. A name helps.
 - `confidence`: `"high"`, `"medium"` or `"low"`. Less certain people have a fainter light.
 - `sources`: `url` becomes a link if it starts with `http`.
 - `conflicts`: sentences about where the records disagree.
+- `notable`: optional marker for a notable **deceased** person — either `true` (normalized to `{}`) or an object `{"summary": "...", "label": "Wikipedia", "url": "https://...", "links": [{"label": "...", "url": "https://..."}]}`. All URLs must use `http://` or `https://` (other schemes are dropped), and `summary` is scrubbed through the same privacy rules as `bio`. `notable` is always stripped completely for anyone who may be living (in `guard()`, `protect()`, `prepare()`, the UI, the film, and GEDCOM export). When at least one deceased person has `notable`, the page shows a **Notable** panel (top bar, mobile bar, Help menu), a **Notable** badge and section on their person card, a filter pill and star indicator in **Everyone**, a subtle light lift on the tree, and an optional **Notable lights** chapter in the film.
 - `order`: a number, for brothers and sisters whose birth order is known when their dates are not.
 
 Links to people who are not in the file are ignored.
@@ -149,6 +152,19 @@ The film. Leave it out, and the tree writes one from the records. `node scripts/
 - `hold`: more seconds for a line, such as `{"0": 2}`.
 
 Put chapters in the order of their years.
+
+## history
+
+Optional map of 4-digit year strings to short historical events shown during the film:
+
+```json
+{
+  "1868": ["Meiji Restoration transforms Japan", "A milestone from your family’s region"],
+  "1903": ["Wright brothers fly at Kitty Hawk"]
+}
+```
+
+When present, `history` overrides the built-in offline historical almanac (`src/story/history.js`, covering major 1500–1599 milestones and 1600–2026) for those exact years. `guard()` keeps only valid 4-digit year keys (`1000`–`2200`) with arrays of plain strings (up to 4 events per year, 200 characters each). Set `"filmHistory": false` in `config` to turn off historical events in the film entirely.
 
 ## journeys
 

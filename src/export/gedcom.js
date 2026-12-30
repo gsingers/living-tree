@@ -348,6 +348,28 @@ export function toGedcom(raw, {title, memories = []} = {}) {
       const bioXref = addNote(p.bio);
       if (bioXref) out.push(`1 NOTE ${bioXref}`);
 
+      if (p.notable && typeof p.notable === 'object' && !Array.isArray(p.notable)) {
+        const nUrls = [];
+        const addNUrl = (rawUrl, rawLabel) => {
+          const u = safeUrl(rawUrl);
+          if (!u || nUrls.some(x => x.url === u)) return;
+          nUrls.push({url: u, label: squash(rawLabel)});
+        };
+        addNUrl(p.notable.url, p.notable.label);
+        for (const lk of Array.isArray(p.notable.links) ? p.notable.links : []) {
+          if (lk && typeof lk === 'object') addNUrl(lk.url, lk.label);
+        }
+        const nSummary = String(p.notable.summary ?? '').replace(/\r\n|\r/g, '\n').trim();
+        const noteLines = [nSummary ? `Notable person: ${nSummary}` : 'Notable person'];
+        for (const lk of nUrls) noteLines.push(lk.label ? `${lk.label}: ${lk.url}` : lk.url);
+        const nXref = addNote(noteLines.join('\n'));
+        if (nXref) out.push(`1 NOTE ${nXref}`);
+        for (const lk of nUrls) {
+          const sXref = addSour(lk.label || 'Notable person reference', lk.url);
+          if (sXref) out.push(`1 SOUR ${sXref}`);
+        }
+      }
+
       for (const c of Array.isArray(p.conflicts) ? p.conflicts : []) {
         const text = squash(c);
         if (!text) continue;

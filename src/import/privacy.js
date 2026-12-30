@@ -285,6 +285,61 @@ const others = (p, by) => { // the parents who are not shown, by the kind of lin
   return say.map(([k, w]) => [l.filter(o => (KINDS.includes(of[o.id]) ? of[o.id] : '') === k).map(o => o.name), w]).filter(([n]) => n.length).map(([n, w]) => 'The records also name ' + n.join(' and ') + ' as ' + (n.length > 1 ? w + 's.' : 'a ' + w + '.'));
 };
 
+export const safeHttpUrl = raw => {
+  const s = text(raw).trim();
+  if (!/^https?:\/\//i.test(s)) return '';
+  try {
+    const u = new URL(s);
+    return (u.protocol === 'http:' || u.protocol === 'https:') ? s : '';
+  } catch {
+    return '';
+  }
+};
+const cleanStr = (v, max = 200) => text(v).replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+export function sanitizeNotable(raw, {tell, drop, mend} = {}) {
+  if (raw === true) return {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out = {};
+  const rawSummary = text(raw.summary).trim();
+  if (rawSummary) {
+    const s = shorten((tell ? tell(rawSummary) : mend ? mend(rawSummary) : scrub(rawSummary)).trim(), 4000);
+    if (s) out.summary = s;
+  }
+  const label = cleanStr(raw.label, 80);
+  if (label && (!drop || !drop(label))) out.label = mend ? mend(label) : label;
+  const url = safeHttpUrl(raw.url);
+  if (url && (!drop || !drop(decode(url)))) out.url = url;
+  if (Array.isArray(raw.links)) {
+    const seen = new Set();
+    const links = [];
+    for (const item of raw.links) {
+      if (links.length >= 12 || !item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const u = safeHttpUrl(item.url);
+      if (!u || seen.has(u) || (drop && drop(decode(u)))) continue;
+      const lbl = cleanStr(item.label, 80);
+      if (lbl && drop && drop(lbl)) continue;
+      seen.add(u);
+      links.push(lbl ? {label: mend ? mend(lbl) : lbl, url: u} : {url: u});
+    }
+    if (links.length) out.links = links;
+  }
+  return out;
+}
+export function sanitizeHistory(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 1000) break;
+    if (!/^\d{4}$/.test(k)) continue;
+    const y = +k;
+    if (y < 1000 || y > 2200 || !Array.isArray(v)) continue;
+    const evts = v.map(x => typeof x === 'string' ? cleanStr(x, 200) : '').filter(Boolean).slice(0, 4);
+    if (evts.length) { out[k] = evts; count++; }
+  }
+  return count ? out : undefined;
+}
+
 // Makes the tree that may leave the maker. It writes only the fields listed here, so nothing else from the file can slip through.
 // raw: {config, people, photos, story, journeys, book, voice}. notes: true puts the notes in as stories, or a function that says yes or no for each person.
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
@@ -306,7 +361,8 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
     const extra = list(p.x?.other).some(i => living.has(i)) ? [] : others(p, by), noted = !!p.x?.note && !!(typeof notes === 'function' ? notes(p.id) : notes);
     const kept = s => names(p.id, s) ? '' : mend(s), own = tell(p.id, p.bio), note = noted ? tell(p.id, p.x.note) : '', facts = [...(p.x?.facts || []).map(kept), ...extra].filter(Boolean).join(' '), whole = [own, facts, note].filter(Boolean).join('\n\n'), bio = shorten(whole);
     if (own !== mend(p.bio) || (noted && note !== mend(p.x.note))) lost.push(p.id); if (mend(p.bio) !== text(p.bio) || (noted && mend(p.x.note) !== p.x.note)) tidy.push(p.id); if (bio !== whole || (noted && p.x.long)) cut.push(p.id);
-    return {...BLANK, id: p.id, name: scrub(p.name, true), sex: p.sex, birth: scrub(p.birth, true), birthPlace: place(p.birthPlace, p.birth), death: saysAlive(p.death) || saysNothing(p.death) ? '' : scrub(p.death, true), deathPlace: place(p.deathPlace, p.death), burial: place(p.burial, p.death), ...links, ...viaIn(p, i => !living.has(i) && by.has(i)), ...(first && {familyFirst: true}), ...(p.loved && {loved: true}), ...(p.order != null && {order: p.order}), bio, confidence: p.confidence || 'high',
+    const notable = sanitizeNotable(p.notable, {tell: s => tell(p.id, s), drop: s => names(p.id, s), mend});
+    return {...BLANK, id: p.id, name: scrub(p.name, true), sex: p.sex, birth: scrub(p.birth, true), birthPlace: place(p.birthPlace, p.birth), death: saysAlive(p.death) || saysNothing(p.death) ? '' : scrub(p.death, true), deathPlace: place(p.deathPlace, p.death), burial: place(p.burial, p.death), ...links, ...viaIn(p, i => !living.has(i) && by.has(i)), ...(first && {familyFirst: true}), ...(p.loved && {loved: true}), ...(p.order != null && {order: p.order}), ...(notable && {notable}), bio, confidence: p.confidence || 'high',
       sources: (p.sources || []).filter(s => !names(p.id, s.title || '') && !names(p.id, decode(s.url))).map(s => ({title: scrub(s.title), url: /^https?:\/\//.test(s.url || '') && !/@/.test(decode(s.url)) ? s.url : ''})).filter(s => s.title || s.url), conflicts: (p.conflicts || []).map(c => kept(String(c))).filter(Boolean)};
   })};
   let left = 0, captions = 0, swept = 0; const reads = [], face = Object.entries(raw.photos?.portraits || {}).filter(([i]) => by.has(i) && !living.has(i)), gallery = list(raw.photos?.gallery).filter(g => { const bad = !keepPhotos && list(g.people).some(shy); left += bad; return !bad; }).map(g => {
@@ -334,8 +390,10 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
     const P = picks(raw.journeys.places), places = Object.fromEntries([...new Set(kept.flatMap(j => j.path))].filter(k => Object.hasOwn(P, k) && P[k]).map(k => [k, {...only({lat: +P[k].lat, lon: +P[k].lon}, ['lat', 'lon']), ...strings(P[k], ['name']), ...(P[k].via && {via: P[k].via === true ? true : text(P[k].via)})}]));
     out.journeys = {places, journeys: kept, births: list(raw.journeys.births).filter(b => b && by.has(b.id) && !living.has(b.id)).map(b => ({...strings(b, ['id', 'place']), ...only(b, ['lat', 'lon'])}))};
   }
+  const hist = sanitizeHistory(raw.history); if (hist) out.history = hist;
+  if (c.filmHistory === false) out.config.filmHistory = false;
   // may the family's own words still say who somebody living is? Then the maker does not promise that they do not
-  const ours = mode === 'names' ? [] : [out.config.title, out.config.family, out.config.bookTitle, ded.to, ded.line, ...(out.photos?.gallery || []).flatMap(g => [g.caption, g.short]), ...(out.book || []).flatMap(b => Object.values(b)), ...(out.story?.chapters || []).flatMap(c => [c.title, c.when, ...c.lines, ...[c.quote, ...list(c.quotes)].flatMap(q => q ? [q.text, q.by] : [])]), ...(out.journeys?.journeys || []).flatMap(j => [j.title, j.line, j.note])].filter(s => typeof s === 'string' && !s.startsWith('data:'));
+  const ours = mode === 'names' ? [] : [out.config.title, out.config.family, out.config.bookTitle, ded.to, ded.line, ...out.people.flatMap(p => p.notable ? [p.notable.summary, p.notable.label, ...list(p.notable.links).map(l => l.label)] : []), ...(out.photos?.gallery || []).flatMap(g => [g.caption, g.short]), ...(out.book || []).flatMap(b => Object.values(b)), ...(out.story?.chapters || []).flatMap(c => [c.title, c.when, ...c.lines, ...[c.quote, ...list(c.quotes)].flatMap(q => q ? [q.text, q.by] : [])]), ...(out.journeys?.journeys || []).flatMap(j => [j.title, j.line, j.note])].filter(s => typeof s === 'string' && !s.startsWith('data:'));
   return {raw: out, left, captions, swept, reads, pages, words: lost, cut, tidy, gift: over(ded.to || '') || over(ded.line || ''), named: pages.length > 0 || ours.some(s => speaks(s) || calls(s)) || (mode !== 'names' && out.people.some(p => p.bio && calls(p.bio) === 'sure')), renamed: Object.fromEntries(ids), titles: ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])))};
 }
 // The last guard, for a tree that did not come through the maker: written by hand, or sent to a website. It takes any shape of data and never throws.
@@ -343,11 +401,13 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
 // living: true or false, as written in the file, is believed. Anyone without it is looked at with the rule above. Everything else in the file is kept as it is.
 // Gives {raw: a new tree, living: a Set of ids, blanked: [names of people who had something private taken out], photos: how many were left out}
 export function guard(raw, {now} = {}) {
-  raw = picks(raw); const real = new Date().getFullYear(), people = list(raw.people).filter(p => p && typeof p === 'object' && !Array.isArray(p)), id = v => text(v), who = v => list(v).map(id).filter(Boolean), shows = ['first', 'living'].includes(raw.config?.shows) ? raw.config.shows : 'names';
-  const living = findLiving(people.map(p => ({id: id(p.id), birth: text(p.birth), death: text(p.death), burial: text(p.burial), parents: who(p.parents), spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => ({id: id(s.id), married: text(s.married)})), living: p.living, loved: p.loved === true})), {now: Number.isInteger(now) && now > 1000 ? Math.min(now, real) : real, trust: true});
-  const L = i => living.has(id(i)), blanked = [], nameOf = p => text(p.name).trim() ? livingName(p, shows) : '', secret = p => ['birth', 'birthPlace', 'death', 'deathPlace', 'burial', 'bio', 'loved', 'x', 'via'].some(k => p[k]) || list(p.sources).length || list(p.conflicts).length || list(p.spouses).some(s => s?.married || s?.place || s?.ended !== undefined || s?.wed !== undefined) || nameOf(p) !== text(p.name).trim();
-  const out = {...raw, people: people.map(p => { if (!L(p.id)) { const {via, ...q} = p; return {...q, ...viaIn(p, i => !L(i)), living: false, spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => L(s.id) ? {id: s.id} : s)}; } const name = nameOf(p); if (secret(p)) blanked.push(name || 'Living');
+  raw = picks(raw); const real = new Date().getFullYear(), safeNow = Number.isInteger(now) && now > 1000 ? Math.min(now, real) : real, people = list(raw.people).filter(p => p && typeof p === 'object' && !Array.isArray(p)), id = v => text(v), who = v => list(v).map(id).filter(Boolean), shows = ['first', 'living'].includes(raw.config?.shows) ? raw.config.shows : 'names';
+  const living = findLiving(people.map(p => ({id: id(p.id), birth: text(p.birth), death: text(p.death), burial: text(p.burial), parents: who(p.parents), spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => ({id: id(s.id), married: text(s.married)})), living: p.living, loved: p.loved === true})), {now: safeNow, trust: true});
+  const L = i => living.has(id(i)), blanked = [], nameOf = p => text(p.name).trim() ? livingName(p, shows) : '', secret = p => ['birth', 'birthPlace', 'death', 'deathPlace', 'burial', 'bio', 'loved', 'x', 'via', 'notable'].some(k => p[k]) || list(p.sources).length || list(p.conflicts).length || list(p.spouses).some(s => s?.married || s?.place || s?.ended !== undefined || s?.wed !== undefined) || nameOf(p) !== text(p.name).trim();
+  let keeper = null; const getKeeper = () => keeper ||= storyKeeper(people.map(p => ({id: id(p.id), name: text(p.name), sex: p.sex, birth: text(p.birth), death: text(p.death), parents: who(p.parents), spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => ({id: id(s.id)}))})), living, {now: safeNow});
+  const out = {...raw, people: people.map(p => { if (!L(p.id)) { const {via, notable: rawNotable, ...q} = p; const pid = id(p.id); const notable = rawNotable != null ? sanitizeNotable(rawNotable, rawNotable && typeof rawNotable === 'object' && text(rawNotable.summary).trim() ? {tell: s => getKeeper().tell(pid, s), mend: s => getKeeper().scrub(s)} : undefined) : undefined; return {...q, ...viaIn(p, i => !L(i)), ...(notable && {notable}), living: false, spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => L(s.id) ? {id: s.id} : s)}; } const name = nameOf(p); if (secret(p)) blanked.push(name || 'Living');
     return {id: p.id, name, sex: p.sex, parents: list(p.parents), spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => ({id: s.id})), living: true, ...(shows === 'names' && p.familyFirst === true && {familyFirst: true}), ...(Number.isFinite(p.order) && {order: p.order})}; })};
+  if ('history' in raw) { const hist = sanitizeHistory(raw.history); if (hist) out.history = hist; else delete out.history; }
   let photos = 0; if (raw.photos && living.size) { const g = list(raw.photos.gallery), keep = g.filter(x => !who(x?.people).some(L)), faces = Object.entries(picks(raw.photos.portraits)), shown = faces.filter(([i]) => !L(i)); photos = g.length - keep.length + faces.length - shown.length; out.photos = {...raw.photos, portraits: Object.fromEntries(shown), gallery: keep}; }
   const J = raw.journeys; if (J && typeof J === 'object' && living.size) out.journeys = {...J, ...(J.births && {births: list(J.births).filter(b => b && !L(b.id))}), ...(J.journeys && {journeys: list(J.journeys).filter(j => j && !(who(j.who).length && who(j.who).every(L))).map(j => Array.isArray(j.who) ? {...j, who: j.who.filter(i => !L(i))} : j)})};
   return {raw: out, living, blanked, photos};

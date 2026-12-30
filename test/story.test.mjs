@@ -132,3 +132,27 @@ test('Stillborn, Baby and Infant Son are not told as names', () => {
   // names, also when they look like such a word
   for (const [n, o] of [['Son Lane', {birth: '1924', death: '1990'}], ['Baby Lane', {birth: '1924', death: '1999'}], ['Boyd Lane', {birth: '1924', death: '1924'}], ['Julia Child', {birth: '1924', death: '1925'}], ['Sonny Lane', {}], ['Infanta Lane', {}], ['Son Nguyen', {living: true}], ['Girlie Lane', {}]]) assert.match(whole(of(kid('c', n, '', '', o), kid('d', 'Bo Lane'))), new RegExp('\\b' + n.split(' ')[0] + '\\b'), n);
 });
+
+test('notable lights chapter highlights deceased notable relatives and never living ones', () => {
+  const f = film({
+    config: {heart: ['a'], now: 2026},
+    people: [
+      person('a', 'Ada Quill', {birth: '1850', death: '1920', notable: {summary: 'Founded the coast lighthouse.', url: 'https://en.wikipedia.org/wiki/Ada_Quill'}}),
+      person('b', 'Bram Quill', {birth: '1880', death: '1952', parents: ['a'], notable: true}),
+      person('c', 'Cleo Quill', {birth: '1990', living: true, parents: ['b'], notable: {summary: 'Secret living notable.'}}),
+    ],
+  });
+  const ch = f.chapters.find(c => c.id === 'notable-lights');
+  assert.ok(ch, 'expected notable-lights chapter');
+  assert.equal(ch.title, 'Notable lights');
+  assert.deepEqual(ch.focus, ['a', 'b']);
+  const s = text(ch);
+  assert.match(s, /Ada Quill/);
+  assert.match(s, /Bram Quill/);
+  assert.doesNotMatch(s, /Cleo|Secret living/);
+  assert.ok(ch.lines.length <= 6);
+  for (const l of ch.lines) {
+    assert.ok(l.length <= 210, l);
+    assert.match(l, /[.!?:…”]$/u, l);
+  }
+});

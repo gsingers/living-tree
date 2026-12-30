@@ -1,5 +1,6 @@
 // Words about one person, worked out only from what the tree holds.
-import {BY_ID, HOME, PARTNER, CONFIG, TREE, yr, yearsLabel} from '../data.js';
+import {PEOPLE, BY_ID, HOME, PARTNER, CONFIG, TREE, yr, yearsLabel} from '../data.js';
+import {safeHttpUrl} from '../import/privacy.js';
 import {relation, calledName, firstName, possessive, theirs} from '../kin.js';
 import {JOURNEYS} from '../journeys/auto.js';
 import * as Book from '../book.js';
@@ -25,6 +26,33 @@ export const diedYoung = p => { const a = age(p); return (a && a.years < 14) || 
 // What this tree has to offer. Anything it does not have gets no button.
 export const HAS_BOOK = Book.HAS_BOOK ?? !!TREE.book, BOOK_TITLE = String(CONFIG.bookTitle || '').trim() || 'The family book';
 export const HAS_JOURNEYS = !!JOURNEYS.journeys?.length || (JOURNEYS.births?.length || 0) >= 5;
+export const hasNotable = p => !!p && !p.living && !!p.notable;
+export const HAS_NOTABLE = PEOPLE.some(hasNotable);
+export function notableLinkLabel(url, label) {
+  if (label && String(label).trim()) return String(label).trim();
+  try {
+    const h = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+    if (h.endsWith('wikipedia.org')) return 'Wikipedia';
+    if (h.endsWith('wikidata.org')) return 'Wikidata';
+    if (h.endsWith('findagrave.com')) return 'Find a Grave';
+    if (h.endsWith('britannica.com')) return 'Britannica';
+    if (h.endsWith('wikimedia.org')) return 'Wikimedia';
+    return h || 'Read more';
+  } catch { return 'Read more'; }
+}
+export function notableLinks(n) {
+  if (!n || typeof n !== 'object') return [];
+  const out = [], seen = new Set();
+  const push = (rawUrl, rawLabel) => {
+    const url = safeHttpUrl(rawUrl);
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    out.push({label: notableLinkLabel(url, rawLabel), url});
+  };
+  push(n.url, n.label);
+  for (const lk of Array.isArray(n.links) ? n.links : []) if (lk && typeof lk === 'object') push(lk.url, lk.label);
+  return out;
+}
 
 // The people at the heart, by the names we use for them.
 export const hearts = [HOME, PARTNER].filter(i => BY_ID.has(i));
