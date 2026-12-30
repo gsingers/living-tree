@@ -361,7 +361,7 @@ export function exportGedcom(raw, {title, memories = []} = {}) {
     const whole = String(m.note?.text ?? m.text ?? '').replace(/\r\n|\r/g, '\n').trim(), body = keeper.tell(target, whole).trim();
     if (!body) { if (whole) left++; continue; }
     if (squash(body) !== squash(whole)) touched.add(nameOf(byId.get(target)));
-    const by = writer(squash(m.by ?? m.note?.by ?? ''), shows);
+    const by = writer(squash(keeper.scrub(squash(m.by ?? m.note?.by ?? ''))), shows);
     const when = formatMemoryDate(m.at);
     const head = `Memory${by ? ' from ' + by : ''}${when ? ' (' + when + ')' : ''}: `;
     const told = memByPerson.get(target);

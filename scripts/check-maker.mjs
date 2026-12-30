@@ -99,6 +99,11 @@ try {
     if (await t.has('They have died')) await t.press('They have died', {inside: '.mk-page'}); await t.press('Back'); await t.see('Who is at the heart?'); await t.press('Close'); await nap(500);
   });
 
+  await tryOut('what to read before the GEDCOM file is shared', WIDE, async t => {
+    await t.open(page, 'make'); await t.bring('Choose the file', FAMILY); await t.see('Your family is here'); await t.press('Next: the heart'); await t.press('Next: the living'); await t.press('First names only', {inside: '.mk-page'});
+    await t.press('Next: make it yours'); await t.press('Next: save it'); await t.see('It is ready.'); await t.press('Download GEDCOM (.ged)'); await t.saved('.ged'); await nap(6000); await t.see('Please read the file before you share it');
+  });
+
   await tryOut('a family typed by hand', WIDE, async t => {
     const box = {inside: '.mk-box'}; await t.open(page, 'make'); await t.press('Start '); await t.see('Start with who you know');
     await t.press('Plant these people'); await t.see('Please type your own name first.'); await t.type('Full name', 'Wren Moss'); await t.type('Full name', 'Ada Moss', {nth: 3}); await t.press('Plant these people'); await t.see('You named a grandparent');

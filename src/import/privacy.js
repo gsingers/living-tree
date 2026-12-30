@@ -542,7 +542,7 @@ export function scrub(s, contactOnly = false, folk) {
         .trim();
 }
 // A place is history, but the number of a house in the last 110 years may be somebody's home. It goes when the town is still there to tell where it was.
-const WITH_DAY = /^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(\s+\d{4}\b\s*|$)/i;
+const WITH_DAY = new RegExp('^\\d{1,2}\\s+' + MONTHS + '(?:\\s+\\d{4}\\b\\s*|$)', 'i');
 const RESTING = /\b(cemetery|churchyard|graveyard|kirkyard|burial|church|chapel|abbey|cathedral|crematorium|memorial)\b/i;
 const onStreet = t =>
   STREETS.some(([r]) => {

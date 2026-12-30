@@ -623,5 +623,10 @@ test('the day of a death stays when the words beside it are left out', () => {
 test('a burial that starts with a date keeps the date and the cemetery, and a house stays out', () => {
   const of = burial => toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, burial}]});
   for (const b of ['12 Mar 1950 Oak Hill Cemetery, Leeds', '1950 Kaldvik churchyard, Norway', '12 March, 1950, Kaldvik']) assert.ok(of(b).includes(b), b);
-  for (const b of ['1950 Elm Road, Leeds', '12 Mar 1950 9 Elm Road, Leeds', '1433 Kaldvik churchyard, Norway', '1950 Broadway, New York', '1950 Pine Ridge, Leeds', '12 March Road, Leeds']) assert.ok(!of(b).includes(b), b);
+  for (const b of ['1950 Elm Road, Leeds', '12 Mar 1950 9 Elm Road, Leeds', '1433 Kaldvik churchyard, Norway', '1950 Broadway, New York', '1950 Pine Ridge, Leeds', '12 March Road, Leeds', '14 Mayfield, Hove', '12 Decatur, Atlanta', '7 Juniper, Portland']) assert.ok(!of(b).includes(b), b);
+});
+
+test('an address in the name of who wrote a memory stays out', () => {
+  const by = who => toGedcom(kin('names'), {memories: [{...memory, by: who, note: {kind: 'memory', text: 'She sang.'}}]}).replace(/\r\n\d CONC /g, '');
+  assert.doesNotMatch(by('wren@example.org'), /example|from/); assert.match(by('wren@example.org'), /Memory: She sang/); assert.match(by('Wren Hill'), /Memory from Wren Hill: She sang/);
 });
