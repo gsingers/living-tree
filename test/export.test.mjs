@@ -622,3 +622,9 @@ test('a mailbox in the link of a notable person stays out', () => {
   const ged = toGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, notable: {summary: 'She drew maps.', url: 'https://x.org/?m=bo@example.org', links: [{label: 'More', url: 'https://x.org/?m=bo%40example.org'}, {url: 'https://medium.com/@hist/x'}]}}]});
   assert.match(ged, /She drew maps/); assert.match(ged, /@@hist/); assert.doesNotMatch(ged, /example/);
 });
+
+test('a changed day of death and a changed notable story are told', () => {
+  const of = more => exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, ...more}]}).tidied;
+  for (const more of [{death: '12 Mar 1950, private hospital'}, {death: '1950, call 555-123-4567'}, {notable: {summary: 'She drew maps. Phone 555-123-4567.'}}]) assert.deepEqual(of(more), ['Ada Moss'], JSON.stringify(more));
+  assert.deepEqual(of({notable: {summary: 'She drew  maps.', label: 'Maps', url: 'https://example.org'}}), []);
+});

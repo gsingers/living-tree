@@ -214,11 +214,11 @@ function readTree(raw, title) {
   };
 }
 
-const factsOf = (p, living) => squash([p.birth, p.birthPlace, p.deathPlace, p.burial, ...p.spouses.filter(s => !living.has(s.id)).flatMap(s => [s.married, s.place])].filter(Boolean).join(' '));
+const factsOf = (p, living) => squash([p.birth, p.death, p.birthPlace, p.deathPlace, p.burial, p.notable?.summary, p.notable?.label, ...p.spouses.filter(s => !living.has(s.id)).flatMap(s => [s.married, s.place])].filter(Boolean).join(' '));
 
 // The same two steps as for a page: guard() says who may be living, and protect() takes them out of the words about everyone else.
 function cleaned(raw, {title, typed}) {
-  const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = !living.size ? null : cutWords(seen.config, seen.people) && (cutWords(config, seen.people) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
+  const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = cutWords(seen.config, seen.people) && (cutWords(config, seen.people) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
   const isSure = (p, text) => marks ? had.has(wordMark(text)) : !doubt.has(doubtMark(p.id, text)); // no marks: the names are whole, and the words are checked right here
   const people = all.map(p => living.has(p.id) ? p : keepWords(p, text => isSure(p, text)));
   const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
