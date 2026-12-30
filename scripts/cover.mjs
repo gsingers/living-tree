@@ -66,7 +66,7 @@ function run(args, env, loud = true) {
 /** The files that npm test loads. They have a goal of their own, in "npm run test:cover". */
 async function testedFiles(dir) {
   const out = path.join(dir, 'tests.lcov');
-  const fine = await run(['--test', '--experimental-test-coverage', '--test-reporter=lcov', '--test-reporter-destination=' + out], {}, false);
+  const fine = await run(['--test', '--experimental-test-coverage', '--test-reporter=lcov', '--test-reporter-destination=' + out, '--test-reporter=spec', '--test-reporter-destination=stdout'], {}, false);
   const text = fine ? fs.readFileSync(out, 'utf8') : '';
   return new Set([...text.matchAll(/^SF:(.+)$/gm)].map(m => path.relative(root, path.resolve(root, m[1])).split(path.sep).join('/')));
 }
