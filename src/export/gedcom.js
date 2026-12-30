@@ -189,7 +189,7 @@ const shaped = p => ({
 const wordsOf = p => wordsIn({...p, sources: p.sources.map(s => ({...s, url: safeUrl(s.url)}))}).join(' ');
 
 // The number of a film or a record is how a source is found again, so it is no phone number
-const RECORD = /\b(?:film|fiche|microfilm|microfiche|memorial|roll|reel|dgs)\W*(?:(?:no|nr|number)\b\W*)?\d{9,}(?![\d-])|\b\d{4,5}::\d+/gi;
+const RECORD = /\b(?:film|fiche|microfilm|microfiche|memorial|roll|reel|dgs|image group|isbn)\W*(?:(?:no|nr|number|id)\b\W*)?\d{9,}(?![\d-])|\b\d{4,5}::\d+/gi;
 const MAILBOX = /mailto:|[\p{L}\d._%+-]@[\p{L}\d-]+\.\p{L}/iu; // but not medium.com/@name
 const plainly = h => h.replace(/%[0-7][\da-f]/gi, x => String.fromCharCode(parseInt(x.slice(1), 16)));
 const decoded = u => u.replace(/(?:%[\da-f]{2})+/gi, h => { try { return decodeURIComponent(h); } catch { return plainly(h); } }); // a stray % does not hide the rest

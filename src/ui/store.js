@@ -37,7 +37,7 @@ openFamily(); // what the family added on a website is laid over all of this, an
 function put(r) { const q = shown(r); records.push(q); if (!first.has(q.id)) first.set(q.id, q); return addPerson({...q, parents: [...q.parents], spouses: q.spouses.map(s => ({...s}))}); }
 // The same tree may be open in another tab, or in an older copy, so what is in the drawer now is read again and never written over.
 function keep() {
-  try { const now = DRAWER.read(); mine = mergeAdded(now, {people: records.map(r => first.get(r.id) || r), gone: mine.gone, notes: capsule}); DRAWER.write(mine); remembers = true; } catch { remembers = false; }
+  try { const now = DRAWER.read({saving: true}); mine = mergeAdded(now, {people: records.map(r => first.get(r.id) || r), gone: mine.gone, notes: capsule}); DRAWER.write(mine); remembers = true; } catch { remembers = false; }
   return remembers;
 }
 

@@ -628,3 +628,8 @@ test('a changed day of death and a changed notable story are told', () => {
   for (const more of [{death: '12 Mar 1950, private hospital'}, {death: '1950, call 555-123-4567'}, {notable: {summary: 'She drew maps. Phone 555-123-4567.'}}]) assert.deepEqual(of(more), ['Ada Moss'], JSON.stringify(more));
   assert.deepEqual(of({notable: {summary: 'She drew  maps.', label: 'Maps', url: 'https://example.org'}}), []);
 });
+
+test('the numbers of a memorial, an image group and a book stay in a source', () => {
+  const titles = ['Find a Grave Memorial ID 123456789', 'FamilySearch, image group number 004512345, image 12', 'ISBN 9780141439518'];
+  const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources: titles.map(title => ({title}))}]}); for (const t of titles) assert.ok(out.ged.includes('1 TITL ' + t + '\r\n'), t); assert.deepEqual(out.tidied, []);
+});

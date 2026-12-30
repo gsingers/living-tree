@@ -75,3 +75,8 @@ test('who was taken out at one address stays where somebody was added beside the
   const a = open('/a/'); a.write({people: [], notes: [], gone: [wren.id]}); const d = open('/b/').read();
   assert.deepEqual(names(d), ['Kit Moss', 'Wren Moss']); assert.deepEqual(d.people.find(p => p.id === kit.id).parents, [wren.id]); assert.deepEqual(open('/c/').read().people, []);
 });
+
+test('saving does not take out somebody who was taken out in another tab, as others may just have been added beside them', () => {
+  kept.clear(); put(plain, {people: [wren]}); const b = open('/b/'); assert.deepEqual(names(b.read()), ['Wren Moss']);
+  open('/a/').write({people: [], notes: [], gone: [wren.id]}); assert.deepEqual(names(b.read({saving: true})), ['Wren Moss']); assert.deepEqual(names(b.read()), []);
+});

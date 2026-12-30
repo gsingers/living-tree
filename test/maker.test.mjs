@@ -132,3 +132,9 @@ test('a saved tree that is opened as the same family does not turn doubted words
   const cora = who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps.'}), w = createWork(); w.begin(treeOf(KIN())); w.join(treeOf([KIN()[0], cora, who('p7', 'Living', {living: true, parents: ['a']})], {shows: 'living', words: []}));
   const saved = readTree(structuredClone(w.compose().raw)), again = createWork(); again.begin(treeOf(KIN())); again.begin(saved, 'the same family', {}, {same: true}); const out = exportGedcom(again.compose().raw); assert.doesNotMatch(out.ged, /maps/); assert.deepEqual(out.unchecked, ['Cora Moss']);
 });
+
+test('a copy with the full names brings trusted words, also into a tree without them', () => {
+  const w = createWork(); w.begin(treeOf([who('a', 'Ada Moss', DEAD), who('p1', 'Zed', {living: true, parents: ['a']})], {shows: 'first', made: 1, words: []}));
+  w.join(treeOf([who('a', 'Ada Moss', DEAD), who('p1', 'Zed Quill', {living: true, parents: ['a']}), who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps.'})]));
+  const out = exportGedcom(w.compose().raw); assert.match(out.ged, /She drew maps/); assert.deepEqual(out.unchecked, []);
+});
