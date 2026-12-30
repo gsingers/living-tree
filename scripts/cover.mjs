@@ -63,11 +63,12 @@ function run(args, env, loud = true) {
   });
 }
 
-/** The files that npm test loads. They have a goal of their own, in "npm run test:cover". */
+/** The files that npm test loads. They have a goal of their own, in "npm run test:cover", and that is also where a failing test counts: here a test with a time limit may be too slow. */
 async function testedFiles(dir) {
   const out = path.join(dir, 'tests.lcov');
   const fine = await run(['--test', '--experimental-test-coverage', '--test-reporter=lcov', '--test-reporter-destination=' + out, '--test-reporter=spec', '--test-reporter-destination=stdout'], {}, false);
-  const text = fine ? fs.readFileSync(out, 'utf8') : '';
+  if (!fine) console.error('A test failed here. See above. "npm test" decides about that, so the browser checks go on.');
+  const text = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '';
   return new Set([...text.matchAll(/^SF:(.+)$/gm)].map(m => path.relative(root, path.resolve(root, m[1])).split(path.sep).join('/')));
 }
 
@@ -82,7 +83,7 @@ async function main() {
     fs.mkdirSync(COVER);
     if (!await run(['scripts/build.mjs', 'sample/tree.json', page], {READABLE: '1'})) return 1;
     const tested = await testedFiles(dir);
-    if (!tested.size) { console.error('npm test did not pass, so nothing was counted.'); return 1; }
+    if (!tested.size) { console.error('npm test did not tell which files it loads, so nothing was counted.'); return 1; }
 
     const todo = CHECKS.flatMap(([script, n]) => Array.from({length: n}, (_, i) => () => run(['scripts/' + script, page], {PART: (i + 1) + '/' + n, COVER})));
     let fine = true;
