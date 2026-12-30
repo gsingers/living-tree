@@ -78,7 +78,7 @@ export function saveCopy() {
 }
 export function saveGedcom() {
   const memories = family.on ? items().filter(i => i.state === 'shown' && i.note.kind === 'memory') : [];
-  const out = exportGedcom({v: 1, config: {...CONFIG}, people: everyone()}, {title: CONFIG.title, memories, cut: ['first', 'living'].includes(CONFIG.shows)}), {ged} = out;
+  const out = exportGedcom({v: 1, config: {...CONFIG}, people: everyone()}, {title: CONFIG.title, memories}), {ged} = out;
   const u = URL.createObjectURL(new Blob([ged], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a');
   a.href = u; a.download = fileName(out.title).replace(/\.html$/, '.ged'); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   return leftOut(out);

@@ -1,5 +1,5 @@
 // Exports a Living Tree as privacy-safe UTF-8 GEDCOM 5.5.1. Zero external dependencies.
-import {cutWords, doubtMark, guard, isSuffix, keepWords, looksCut, protect, storyKeeper, titleMark, wordMark, wordsIn} from '../import/privacy.js';
+import {guard, isSuffix, protect, sanitizeNotable, storyKeeper} from '../import/privacy.js';
 import {yearSpan} from '../import/dates.js';
 import {writer} from '../family/note.js';
 import {VERSION} from '../version.js';
@@ -186,7 +186,8 @@ const shaped = p => ({
   x: undefined
 });
 
-const wordsOf = p => wordsIn({...p, sources: p.sources.map(s => ({...s, url: safeUrl(s.url)}))}).join(' ');
+const notableWords = n => { const c = sanitizeNotable(n) || {}; return [c.summary, c.label, c.url, ...list(c.links).flatMap(l => [l.label, l.url])]; };
+const wordsOf = p => squash([p.bio, ...p.conflicts, ...p.sources.flatMap(s => [s.title, safeUrl(s.url)]), ...notableWords(p.notable)].filter(Boolean).join(' '));
 
 // The number of a film or a record is how a source is found again, so it is no phone number
 const RECORD = /\b(?:film|fiche|microfilm|microfiche|memorial|roll|reel|dgs|image group|isbn)\W*(?:(?:no|nr|number|id)\b\W*)?\d{9,}(?![\d-])|\b\d{4,5}::\d+/gi;
@@ -217,20 +218,16 @@ function readTree(raw, title) {
 const factsOf = (p, living) => squash([p.birth, p.death, p.birthPlace, p.deathPlace, p.burial, p.notable?.summary, p.notable?.label, ...p.spouses.filter(s => !living.has(s.id)).flatMap(s => [s.married, s.place])].filter(Boolean).join(' '));
 
 // The same two steps as for a page: guard() says who may be living, and protect() takes them out of the words about everyone else.
-function cleaned(raw, {title, typed}) {
-  const {living, raw: seen} = guard(raw), {config, shows, people: all} = readTree(raw, title), marks = cutWords(seen.config, seen.people) && (cutWords(config, seen.people) || (looksCut(all.filter(p => living.has(p.id)).map(p => p.name), shows) ? [] : null)), had = new Set(marks), doubt = new Set(list(config.doubt));
-  const isSure = (p, text) => marks ? had.has(wordMark(text)) : !doubt.has(doubtMark(p.id, text)); // no marks: the names are whole, and the words are checked right here
-  const people = all.map(p => living.has(p.id) ? p : keepWords(p, text => isSure(p, text)));
+// Where a tree holds only a part of the names of the living, only that part can be found in the words.
+function cleaned(raw, title) {
+  const {living} = guard(raw), {config, shows, people} = readTree(raw, title);
   const {raw: safe, renamed, titles, named} = protect({config, people}, {living, mode: shows, longest: Infinity});
   const keeper = storyKeeper(people, living);
   safe.people.forEach((p, i) => { if (!p.living) p.sources = cleanSources(people[i], keeper); });
-  const namesWho = test => all.map((p, i) => [p, i]).filter(([p, i]) => !living.has(p.id) && test(p, i)).map(([p]) => nameOf(p));
-  const retitled = !!config.title && ((shows !== 'names' && titles.includes('title')) || (!typed && !!marks && !had.has(titleMark(config.title))));
+  const retitled = !!config.title && shows !== 'names' && titles.includes('title');
   return {
     safe, shows, keeper, retitled, named: named && shows !== 'names',
-    nameless: !!marks,
-    tidied: namesWho((_, i) => wordsOf(people[i]) !== wordsOf(safe.people[i]) || factsOf(people[i], living) !== factsOf(safe.people[i], living)),
-    unchecked: namesWho((p, i) => wordsIn(p).length > wordsIn(people[i]).length),
+    tidied: people.filter((p, i) => !living.has(p.id) && (wordsOf(p) !== wordsOf(safe.people[i]) || factsOf(p, living) !== factsOf(safe.people[i], living))).map(nameOf),
     title: retitled ? '' : config.title,
     before: people,
     living: new Set([...living].map(i => renamed[i] || i))
@@ -239,20 +236,19 @@ function cleaned(raw, {title, typed}) {
 
 /**
  * Exports a Living Tree object as privacy-safe UTF-8 GEDCOM 5.5.1. Honors config.shows.
- * @param {any} raw @param {{title?: string, memories?: any[], cut?: boolean, typed?: boolean}} [options]
+ * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
  */
 export const toGedcom = (raw, options) => exportGedcom(raw, options).ged;
 
 /**
  * The same, and it tells more: {ged, living: how many may be living, tidied: names of those whose words had something private taken out,
- * unchecked: names of those whose words were left out, because this tree no longer knows the names of the living, memories: how many of them were left out for that, title: safe to use as the name of the file}.
+ * memories: how many were left out, as nothing in them could stay, title: safe to use as the name of the file}.
  * named: the words may still hold a first name of somebody living.
  * retitled: the title may name somebody living, so another one is in the file.
- * cut: the memories were written where only a part of the names of the living is shown, so they cannot be checked. typed: the title was given for this file just now.
- * @param {any} raw @param {{title?: string, memories?: any[], cut?: boolean, typed?: boolean}} [options]
+ * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
  */
-export function exportGedcom(raw, {title, memories = [], cut = false, typed = false} = {}) {
-  const {safe, shows, keeper, nameless, tidied, unchecked, retitled, named, title: safeTitle, living, before} = cleaned(raw, {title, typed});
+export function exportGedcom(raw, {title, memories = []} = {}) {
+  const {safe, shows, keeper, tidied, retitled, named, title: safeTitle, living, before} = cleaned(raw, title);
   const treeTitle = safeTitle || 'The Living Tree';
   const people = safe.people;
   const byId = new Map(people.map(p => [p.id, p]));
@@ -362,7 +358,6 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
     if (kind !== 'memory') continue;
     const target = m.person || m.note?.person;
     if (!target || !byId.has(target) || isLiving(target)) continue;
-    if (nameless || cut) { left++; continue; }
     const whole = String(m.note?.text ?? m.text ?? '').replace(/\r\n|\r/g, '\n').trim(), body = keeper.tell(target, whole).trim();
     if (!body) { if (whole) left++; continue; }
     if (squash(body) !== squash(whole)) touched.add(nameOf(byId.get(target)));
@@ -517,13 +512,13 @@ export function exportGedcom(raw, {title, memories = [], cut = false, typed = fa
   }
 
   out.push('0 TRLR');
-  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], unchecked, memories: left, title: treeTitle, retitled, named};
+  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], memories: left, title: treeTitle, retitled, named};
 }
 
-/** What to tell whoever saves the file, or ''. @param {{tidied: string[], unchecked: string[], memories: number, retitled: boolean, named?: boolean}} result */
-export const leftOut = ({tidied, unchecked, memories, retitled, named}) => [
+/** What to tell whoever saves the file, or ''. @param {{tidied: string[], memories: number, retitled: boolean, named?: boolean}} result */
+export const leftOut = ({tidied, memories, retitled, named}) => [
   named && 'Some words may still name someone living. Please read the file before you share it.',
-  (unchecked.length || memories) && 'Some stories, sources or memories are not in the file. They may speak of someone living.',
+  memories && 'Some memories are not in the file. They may speak of someone living.',
   retitled && 'The title of the tree is not in the file, as it may name someone living.',
   tidied.length && 'Something private was taken out of the words about ' + tidied.slice(0, 5).join(', ') + (tidied.length > 5 ? ' and ' + (tidied.length - 5) + ' more' : '') + '.'
 ].filter(Boolean).join(' ');

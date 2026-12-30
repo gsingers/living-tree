@@ -10,7 +10,7 @@ import {exportGedcom, leftOut, toGedcom} from '../src/export/gedcom.js';
 import {VERSION} from '../src/version.js';
 import {parseGedcom} from '../src/import/gedcom.js';
 import {prepare} from '../src/tree.js';
-import {findLiving, guard, protect, wordMark} from '../src/import/privacy.js';
+import {findLiving, guard, protect} from '../src/import/privacy.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'living-tree-export-'));
@@ -544,19 +544,12 @@ test('sources still lead to the record, and never to a mailbox', () => {
 
 test('the title does not name somebody whose name is not shown', () => {
   for (const shows of ['first', 'living']) {
-    const raw = {...kin(shows), config: {title: 'Tree of Zed Quill', shows}}, page = guard(raw).raw;
-    for (const r of [raw, page]) { const ged = toGedcom(r, {title: 'Tree of Zed Quill'}); assert.doesNotMatch(ged, /Quill/); assert.match(ged, /2 _TREE The Living Tree/); }
+    const ged = toGedcom({...kin(shows), config: {title: 'Tree of Zed Quill', shows}}); assert.doesNotMatch(ged, /Quill/); assert.match(ged, /2 _TREE The Living Tree/);
   }
   assert.match(toGedcom({...kin('names'), config: {title: 'Tree of Zed Quill'}}), /2 _TREE Tree of Zed Quill/);
 });
 
 const throughMaker = (raw, more) => protect({...raw, people: raw.people.map(p => ({parents: [], spouses: [], sources: [], conflicts: [], ...p}))}, {living: guard(raw).living, mode: raw.config.shows || 'names', ...more}).raw;
-test('a tree with whole names is known from one without them', () => {
-  const van = kin('first'); van.people[2] = {id: 'z', name: 'Nguyen Van An', familyFirst: true, living: true}; van.people[0].bio = 'Mr Nguyen Tuan is ill.';
-  assert.deepEqual(exportGedcom(guard(van).raw).unchecked, ['Ada Moss']);
-  for (const name of ['']) { const raw = kin('first'); raw.people.push({id: 'u', name, living: true}); const out = exportGedcom(raw); assert.deepEqual(out.unchecked, []); assert.match(out.ged, /She kept bees\./); }
-});
-
 test('only the number of a film or a record is kept in a source, and a mailbox is found in any address', () => {
   const of = sources => exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources}]}).ged;
   assert.match(of([{title: 'Mobile, Alabama, deaths, FamilySearch film 004532345'}]), /film 004532345/);
@@ -564,44 +557,25 @@ test('only the number of a film or a record is kept in a source, and a mailbox i
 });
 
 test('a title given for the file is kept unless it names somebody, and a title is never replaced without a word', () => {
-  const raw = kin('first', {made: 1}); assert.match(toGedcom(raw, {title: 'Harvest book', typed: true}), /_TREE Harvest book/); assert.equal(exportGedcom(raw, {title: 'Harvest book', typed: true}).retitled, false);
-  for (const out of [exportGedcom(raw), exportGedcom(kin('first'), {title: 'Tree of Zed Quill', typed: true})]) { assert.equal(out.title, 'The Living Tree'); assert.equal(out.retitled, true); assert.match(leftOut(out), /title/); }
+  for (const raw of [kin('first'), guard(kin('first')).raw]) { const out = exportGedcom(raw, {title: 'Harvest book'}); assert.match(out.ged, /_TREE Harvest book/); assert.equal(out.retitled, false); }
+  const out = exportGedcom(kin('first'), {title: 'Tree of Zed Quill'}); assert.equal(out.title, 'The Living Tree'); assert.equal(out.retitled, true); assert.match(leftOut(out), /title/);
 });
 
-const checkedIn = raw => { const out = exportGedcom(raw); return [/She kept bees/.test(out.ged), /Quill|Theo Moss|piano/.test(out.ged), out.unchecked.length]; };
-test('when a tree no longer knows the names of the living, only words that were checked before are in the file', () => {
+test('a tree that hides the names of the living keeps its stories, sources and memories in the file', () => {
   for (const shows of ['first', 'living']) {
-    const page = guard(kin(shows)).raw, out = exportGedcom(page, {memories: [memory]}); assert.deepEqual(checkedIn(page), [false, false, 1]); assert.doesNotMatch(out.ged, /clock/); assert.equal(out.memories, 1);
-    const made = throughMaker(kin(shows)); assert.deepEqual(checkedIn(made), [true, false, 0], shows); assert.match(toGedcom(made), /_TREE Kin/);
-    assert.deepEqual(checkedIn(guard(made).raw), [true, false, 0]); assert.deepEqual(checkedIn(throughMaker(made)), [true, false, 0]); // opened again, and cleaned again
-    const typed = structuredClone(made); typed.people[0].bio += ' Zed Quill lives in Leeds now.'; typed.people[0].conflicts = ['Aged 70']; typed.config.title = 'Tree of Zed Quill';
-    for (const t of [typed, throughMaker(typed), {...throughMaker(typed), config: {...throughMaker(typed).config, shows: 'names'}}]) { const r = exportGedcom(t); assert.doesNotMatch(r.ged, /Quill|Aged 70/); assert.deepEqual(r.unchecked, ['Ada Moss']); assert.equal(r.title, 'The Living Tree'); assert.equal(r.retitled, true); }
+    const raw = kin(shows, {made: 1}); raw.people[0].sources.push({title: 'Parish register'}); raw.people[0].notable = {summary: 'She drew maps.'};
+    for (const tree of [guard(raw).raw, throughMaker(raw), prepare(guard(raw).raw)]) {
+      const out = exportGedcom(tree, {memories: [{...memory, note: {kind: 'memory', text: 'She sang at the mill.'}}]});
+      for (const kept of ['She kept bees.', 'Parish register', 'She drew maps.', 'She sang at the mill.', '_TREE Kin']) assert.ok(out.ged.includes(kept), shows + ': ' + kept);
+      assert.equal(out.memories, 0); assert.doesNotMatch(leftOut(out), /not in the file/);
+    }
+    assert.doesNotMatch(toGedcom(raw), /Quill/, 'whole names in the file are still used to clean the stories');
   }
-  assert.deepEqual(checkedIn({...kin('first'), config: {...kin('first').config, made: 1}}), [false, false, 1]); // saved before the marks were written
-  assert.deepEqual(checkedIn(kin('living')), [true, false, 0]);
-});
-
-test('where no name was cut, nothing is left out for that', () => {
-  const raw = {config: {title: 'Mosses', shows: 'first'}, people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, bio: 'She kept bees.'}]}, out = exportGedcom(guard(raw).raw);
-  assert.match(out.ged, /She kept bees/); assert.equal(out.title, 'Mosses'); assert.deepEqual(out.unchecked, []);
-});
-
-test('the words about a notable person follow the same rule', () => {
-  const raw = kin('living'); raw.people[0].bio = ''; raw.people[0].sources = []; raw.people[0].conflicts = []; raw.people[0].notable = {summary: 'She drew maps. Zed Quill runs the mill now.', url: 'https://example.org/ada'};
-  const page = exportGedcom(guard(raw).raw); assert.doesNotMatch(page.ged, /Quill|maps/); assert.deepEqual(page.unchecked, ['Ada Moss']);
-  const made = exportGedcom(throughMaker(raw)); assert.match(made.ged, /She drew maps/); assert.doesNotMatch(made.ged, /Quill/); assert.deepEqual(made.unchecked, []);
 });
 
 test('a number written beside a wedding day stays out', () => {
   const dead = {birth: '1880', death: '1950', living: false}, out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', ...dead, spouses: [{id: 'b', married: 'June 1905, ring 555-123-4567 bo@example.org'}]}, {id: 'b', name: 'Bo Moss', ...dead}]});
   assert.match(out.ged, /1905/); assert.doesNotMatch(out.ged, /555|example/);
-});
-
-test('names that were cut before there were marks are noticed, and marks of words that are gone are not kept', () => {
-  const old = guard(kin('first')).raw; delete old.config.words; for (const raw of [old, prepare(old), guard(old).raw]) { const out = exportGedcom(raw); assert.doesNotMatch(out.ged, /Quill|bees/); assert.deepEqual(out.unchecked, ['Ada Moss']); }
-  const raw = kin('first'); raw.people.push({id: 'u', name: 'Una Moss', birth: '1890', death: '1960', living: false, conflicts: ['Another record gives the birth as 12 Mar 1885.']});
-  const made = throughMaker(raw), mark = wordMark('Another record gives the birth as 12 Mar 1885.'); assert.ok(made.config.words.includes(mark));
-  const later = structuredClone(made); Object.assign(later.people.find(p => p.id === 'u'), {living: true}); const safe = guard(later).raw; assert.ok(!safe.config.words.includes(mark)); assert.match(toGedcom(safe), /She kept bees/);
 });
 
 test('somebody who is only marked as notable keeps that, and a burial keeps its date', () => {
@@ -632,11 +606,6 @@ test('a changed day of death and a changed notable story are told', () => {
 test('the numbers of a memorial, an image group and a book stay in a source', () => {
   const titles = ['Find a Grave Memorial ID 123456789', 'FamilySearch, image group number 004512345, image 12', 'ISBN 9780141439518'];
   const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1800', death: '1850', living: false, sources: titles.map(title => ({title}))}]}); for (const t of titles) assert.ok(out.ged.includes('1 TITL ' + t + '\r\n'), t); assert.deepEqual(out.tidied, []);
-});
-
-test('one living person with a single name is enough to doubt a tree without marks', () => {
-  const raw = {config: {shows: 'first'}, people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, bio: 'A friend of Zed Vane. She sang.'}, {id: 'z', name: 'Zed', living: true}, {id: 't', name: 'Theo Quill', living: true}]};
-  const out = exportGedcom(raw); assert.doesNotMatch(out.ged, /Vane/); assert.deepEqual(out.unchecked, ['Ada Moss']);
 });
 
 test('a first name that is still in a story is told', () => {

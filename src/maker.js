@@ -5,7 +5,7 @@ import {h, btn, box, plural, names} from './maker/parts.js';
 import {createWork} from './maker/work.js';
 import {createSapling} from './maker/sapling.js';
 import {bring, brings, heart, living, yours, save, counts, problem} from './maker/steps.js';
-import {fromPage, openFile, readTree} from './import/open.js';
+import {openFile, readTree} from './import/open.js';
 import * as store from './ui/store.js';
 import {isApplePhone} from './silent.js';
 
@@ -16,7 +16,7 @@ const guard = e => { if (held?.unsaved) { e.preventDefault(); e.returnValue = ''
 // The family already in this page, when it is a real one and not the example
 function ownTree() {
   if (CONFIG.sample || !PEOPLE.length) return null; let raw; try { raw = JSON.parse(document.getElementById('tree-data').textContent); } catch { return null; }
-  return {title: CONFIG.title, id: CONFIG.id, notes: store.notes().length, read: () => { const t = readTree(fromPage(raw), store.added(), store.notes()); return {...t, kind: 'own', gone: store.gone(), trust: true, config: {...t.config, heart: t.config.heart.length ? t.config.heart : CONFIG.heart}}; }};
+  return {title: CONFIG.title, id: CONFIG.id, notes: store.notes().length, read: () => { const t = readTree(raw, store.added(), store.notes()); return {...t, kind: 'own', gone: store.gone(), trust: true, config: {...t.config, heart: t.config.heart.length ? t.config.heart : CONFIG.heart}}; }};
 }
 
 export function openMaker(app = {}) {

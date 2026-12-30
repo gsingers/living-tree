@@ -3,7 +3,7 @@ import {isZip, unzip, decodeAll} from './bytes.js';
 import {parseGedcom, ImportError} from './gedcom.js';
 import {breakLoops} from './family.js';
 import {plainDate} from './dates.js';
-import {cutWords, looksCut, viaIn, settledIn, isRaster} from './privacy.js';
+import {viaIn, settledIn, isRaster} from './privacy.js';
 import {readAdded} from './added.js';
 
 const str = (v, n = 400) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '', list = v => Array.isArray(v) ? v : [];
@@ -25,12 +25,9 @@ export function readTree(raw, more = null, notes = []) {
     const ref = typeof config.dedication.photo === 'string' ? config.dedication.photo : '';
     if (!ref || (!picIds.has(ref) && !Object.hasOwn(portraits, ref) && !picture(ref))) { const d = {...config.dedication}; delete d.photo; config.dedication = d; }
   }
-  if (!cutWords(config, people) && looksCut(people.filter(p => p.living !== false).map(p => p.name), config.shows || 'names')) config.words = [];
   return {kind: 'tree', gone: list(raw.gone).map(i => str(i, 100)).filter(Boolean), people, first: null, title: '', families: 0, problems: loops ? [{text: 'Someone was written down as their own ancestor. That link was left out.', count: loops}] : [], trust: c.made === 1 || c.sample === true,
     config, photos: {portraits, gallery}, book: list(raw.book).filter(b => b && typeof b === 'object'), story: Array.isArray(raw.story?.chapters) ? raw.story : null, journeys: raw.journeys?.journeys ? raw.journeys : null, voice: raw.voice || null, notes: [...new Map([...readAdded({notes: raw.notes}).notes, ...notes].map(n => [n.id, n])).values()]};
 }
-// A page that shows less than the full names does not hold them either, and older ones do not say so
-export const fromPage = raw => ['first', 'living'].includes(raw?.config?.shows) && !raw.config.words && list(raw.people).some(p => p?.living !== false) ? {...raw, config: {...raw.config, words: []}} : raw;
 const inside = (html, id) => { const m = new RegExp('<script[^<>]*\\bid="?' + id + '"?[^<>]*>').exec(html); if (!m) return ''; const a = m.index + m[0].length, z = html.indexOf('</' + 'script>', a); return z < 0 ? '' : html.slice(a, z); };
 /** @type {[RegExp, string][]} */
 const WRONG = [[/\.(ftm|ftmb|ftmm)$/i, 'Family Tree Maker'], [/\.(rmgc|rmtree|rmgb)$/i, 'RootsMagic'], [/\.(fdb)$/i, 'Legacy Family Tree'], [/\.(gramps|gpkg)$/i, 'Gramps'], [/\.(paf|zdb|ftb|mftpkg|reunion\d*|familyfile\d*|aq)$/i, 'your family history program']];
@@ -41,7 +38,7 @@ export async function openFile(file, o = {}) {
   const start = String.fromCharCode(...b.subarray(0, 400)), top = start.replace(/^\W*?(?=[{<\d])/, '').trimStart();
   if (/^%PDF|^\x89PNG|^GIF8|^\xFF\xD8|^RIFF|^....ftyp/s.test(start)) throw new ImportError('picture');
   if (/^{/.test(top) || /\.json$/i.test(name)) { let raw; try { raw = JSON.parse((await decodeAll(b, o)).replace(/^\s+/, '')); } catch (e) { if (o.signal?.aborted) throw new ImportError('stopped'); throw new ImportError('broken-tree'); } return {...readTree(raw), file: name}; }
-  if (/^<(!doctype|html|\?xml|!--)/i.test(top)) { const html = await decodeAll(b, o).catch(e => { if (o.signal?.aborted) throw new ImportError('stopped'); throw e; }), data = inside(html, 'tree-data'); if (!data) throw new ImportError(wrong ? 'program' : 'page', wrong?.[1]); let raw; try { raw = JSON.parse(data); } catch { throw new ImportError('broken-tree'); } raw = fromPage(raw); const more = readAdded(inside(html, 'ui-added-people')); return {...readTree(raw, more.people, more.notes), gone: more.gone, file: name}; }
+  if (/^<(!doctype|html|\?xml|!--)/i.test(top)) { const html = await decodeAll(b, o).catch(e => { if (o.signal?.aborted) throw new ImportError('stopped'); throw e; }), data = inside(html, 'tree-data'); if (!data) throw new ImportError(wrong ? 'program' : 'page', wrong?.[1]); let raw; try { raw = JSON.parse(data); } catch { throw new ImportError('broken-tree'); } const more = readAdded(inside(html, 'ui-added-people')); return {...readTree(raw, more.people, more.notes), gone: more.gone, file: name}; }
   try { return {kind: 'gedcom', ...await parseGedcom(b, o), file: name}; } catch (e) { if (e.code === 'not-gedcom' && wrong) throw new ImportError('program', wrong[1]); throw e; }
 }
 
