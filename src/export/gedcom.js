@@ -1,7 +1,8 @@
 // Exports a Living Tree as privacy-safe UTF-8 GEDCOM 5.5.1. Zero external dependencies.
-import {guard, isSuffix} from '../import/privacy.js';
+import {guard, isSuffix, protect, sanitizeNotable, storyKeeper} from '../import/privacy.js';
 import {yearSpan} from '../import/dates.js';
 import {writer} from '../family/note.js';
+import {VERSION} from '../version.js';
 
 const MAX_LINE_BYTES = 200;
 const GED_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -17,6 +18,9 @@ const PARTICLES = new Set([
   'zu', 'zum', 'zur', 'af', 'av', 'al', 'el', 'bin', 'ibn', 'ben'
 ]);
 const VIA_LABEL = {step: 'Step', foster: 'Foster', guardian: 'Guardian'};
+
+const list = v => Array.isArray(v) ? v : [];
+const word = v => typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 
 const encoder = new TextEncoder();
 const byteLen = s => encoder.encode(s).length;
@@ -76,22 +80,23 @@ function formatSimpleDate(raw) {
   const s = squash(raw).replace(/,/g, ' ').replace(/\s+/g, ' ');
   if (!s) return '';
   let m;
-  if ((m = s.match(/^(\d{3,4}(?:\/\d{2,4})?)(\s+BC)?$/i))) return m[1] + (m[2] ? ' BC' : '');
+  if ((m = s.match(/^(\d{3,4}(?:\/\d{2,4})?)(\s+BC)?$/i))) return m[1] + (m[2] ? 'B.C.' : '');
+  if (/\bBC$/i.test(s)) return ''; // 5.5.1 has B.C. only after a year alone, so the rest is written as a phrase
   if ((m = s.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/))) {
     const mon = GED_MONTHS[+m[2] - 1];
     if (mon) return m[3] ? `${+m[3]} ${mon} ${m[1]}` : `${mon} ${m[1]}`;
   }
-  if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{3,4}(?:\/\d{2,4})?)(\s+BC)?$/i))) {
+  if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{3,4}(?:\/\d{2,4})?)$/i))) {
     const mi = MONTH_INDEX.get(m[2].toLowerCase());
-    if (mi !== undefined) return `${+m[1]} ${GED_MONTHS[mi]} ${m[3]}${m[4] ? ' BC' : ''}`;
+    if (mi !== undefined) return `${+m[1]} ${GED_MONTHS[mi]} ${m[3]}`;
   }
-  if ((m = s.match(/^([A-Za-z]+)\.?\s+(\d{1,2})\s+(\d{3,4}(?:\/\d{2,4})?)(\s+BC)?$/i))) {
+  if ((m = s.match(/^([A-Za-z]+)\.?\s+(\d{1,2})\s+(\d{3,4}(?:\/\d{2,4})?)$/i))) {
     const mi = MONTH_INDEX.get(m[1].toLowerCase());
-    if (mi !== undefined) return `${+m[2]} ${GED_MONTHS[mi]} ${m[3]}${m[4] ? ' BC' : ''}`;
+    if (mi !== undefined) return `${+m[2]} ${GED_MONTHS[mi]} ${m[3]}`;
   }
-  if ((m = s.match(/^([A-Za-z]+)\.?\s+(\d{3,4}(?:\/\d{2,4})?)(\s+BC)?$/i))) {
+  if ((m = s.match(/^([A-Za-z]+)\.?\s+(\d{3,4}(?:\/\d{2,4})?)$/i))) {
     const mi = MONTH_INDEX.get(m[1].toLowerCase());
-    if (mi !== undefined) return `${GED_MONTHS[mi]} ${m[2]}${m[3] ? ' BC' : ''}`;
+    if (mi !== undefined) return `${GED_MONTHS[mi]} ${m[2]}`;
   }
   return '';
 }
@@ -170,15 +175,82 @@ const sortYear = s => {
   return sp && Number.isFinite(sp.min) ? sp.min : sp && Number.isFinite(sp.max) ? sp.max : Infinity;
 };
 
+// A tree may be written by hand, so every field is given the shape that protect() expects. Names stay whole here: they are needed to find them in the stories.
+const shaped = p => ({
+  ...p,
+  ...Object.fromEntries(['id', 'name', 'birth', 'birthPlace', 'death', 'deathPlace', 'burial', 'bio'].map(k => [k, word(p[k])])),
+  parents: list(p.parents).map(word).filter(Boolean),
+  spouses: list(p.spouses).filter(s => s && typeof s === 'object').map(s => ({...s, id: word(s.id), married: word(s.married), place: word(s.place)})),
+  sources: list(p.sources).filter(s => s && typeof s === 'object').map(s => ({title: word(s.title), url: word(s.url)})),
+  conflicts: list(p.conflicts).map(word).filter(Boolean),
+  x: undefined
+});
+
+const notableWords = n => { const c = sanitizeNotable(n) || {}; return [c.summary, c.label, c.url, ...list(c.links).flatMap(l => [l.label, l.url])]; };
+const wordsOf = p => squash([p.bio, ...p.conflicts, ...p.sources.flatMap(s => [s.title, safeUrl(s.url)]), ...notableWords(p.notable)].filter(Boolean).join(' '));
+
+// The number of a film or a record is how a source is found again, so it is no phone number
+const RECORD = /\b(?:film|fiche|microfilm|microfiche|memorial|roll|reel|dgs|image group|isbn|oclc|naid|digital folder|clipping|certificate|find ?a ?grave|(?:ancestry|familysearch)(?:\.\w+)?(?: record)?)\W*(?:(?:no|nr|number|id)\b\W*)?\d{9,}(?![\d-])|\b\d{4,5}::\d+/gi;
+const MAILBOX = /mailto:|[\p{L}\d._%+-]@[\p{L}\d-]+\.\p{L}/iu; // but not medium.com/@name
+const plainly = h => h.replace(/%[0-7][\da-f]/gi, x => String.fromCharCode(parseInt(x.slice(1), 16)));
+const decoded = u => u.replace(/(?:%[\da-f]{2})+/gi, h => { try { return decodeURIComponent(h); } catch { return plainly(h); } }); // a stray % does not hide the rest
+
+function cleanTitle(title, clean) {
+  const kept = [], covered = title.replace(RECORD, m => String.fromCharCode(0xe000 + kept.push(m) - 1));
+  return clean(covered).replace(/[\ue000-\uf8ff]/g, c => kept[c.charCodeAt(0) - 0xe000] ?? c);
+}
+
+const cleanSources = (p, keeper) => p.sources
+  .filter(s => !keeper.names(p.id, s.title) && !keeper.names(p.id, decoded(s.url)))
+  .map(s => ({title: cleanTitle(s.title, keeper.scrub), url: MAILBOX.test(decoded(s.url)) ? '' : s.url}));
+
+const nameOf = p => p.name || 'Unknown';
+// Every field in the shape that protect() expects, however the tree was written
+function readTree(raw, title) {
+  const given = raw?.config && typeof raw.config === 'object' ? raw.config : {};
+  return {
+    config: {...given, title: squash(title ?? given.title ?? '')},
+    shows: ['first', 'living'].includes(given.shows) ? given.shows : 'names',
+    people: list(raw?.people).filter(p => p && typeof p === 'object' && !Array.isArray(p)).map(shaped)
+  };
+}
+
+const factsOf = (p, living) => squash([p.birth, p.death, p.birthPlace, p.deathPlace, p.burial, p.notable?.summary, p.notable?.label, ...p.spouses.filter(s => !living.has(s.id)).flatMap(s => [s.married, s.place])].filter(Boolean).join(' '));
+
+// The same two steps as for a page: guard() says who may be living, and protect() takes them out of the words about everyone else.
+// Where a tree holds only a part of the names of the living, only that part can be found in the words.
+function cleaned(raw, title) {
+  const {living} = guard(raw), {config, shows, people} = readTree(raw, title);
+  const {raw: safe, renamed, titles} = protect({config, people}, {living, mode: shows, longest: Infinity});
+  const keeper = storyKeeper(people, living);
+  safe.people.forEach((p, i) => { if (!p.living) p.sources = cleanSources(people[i], keeper); });
+  const retitled = !!config.title && shows !== 'names' && titles.includes('title');
+  return {
+    safe, shows, keeper, retitled,
+    tidied: people.filter((p, i) => !living.has(p.id) && (wordsOf(p) !== wordsOf(safe.people[i]) || factsOf(p, living) !== factsOf(safe.people[i], living))).map(nameOf),
+    title: retitled ? '' : config.title,
+    before: people,
+    living: new Set([...living].map(i => renamed[i] || i))
+  };
+}
+
 /**
- * Exports a Living Tree object as privacy-safe UTF-8 GEDCOM 5.5.1.
- * Calls guard() first for defense-in-depth and honors config.shows.
+ * Exports a Living Tree object as privacy-safe UTF-8 GEDCOM 5.5.1. Honors config.shows.
+ * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
  */
-export function toGedcom(raw, {title, memories = []} = {}) {
-  const {raw: safe, living} = guard(raw || {});
-  const shows = ['first', 'living'].includes(safe.config?.shows) ? safe.config.shows : 'names';
-  const treeTitle = squash(title ?? safe.config?.title ?? '') || 'The Living Tree';
-  const people = Array.isArray(safe.people) ? safe.people : [];
+export const toGedcom = (raw, options) => exportGedcom(raw, options).ged;
+
+/**
+ * The same, and it tells more: {ged, living: how many may be living, tidied: names of those whose words had something private taken out,
+ * memories: how many were left out, as nothing in them could stay, title: safe to use as the name of the file}.
+ * named: the tree hides names of the living, and nobody can be sure that none is left in the words.
+ * retitled: the title may name somebody living, so another one is in the file.
+ * @param {any} raw @param {{title?: string, memories?: any[]}} [options]
+ */
+export function exportGedcom(raw, {title, memories = []} = {}) {
+  const {safe, shows, keeper, tidied, retitled, title: safeTitle, living, before} = cleaned(raw, title);
+  const treeTitle = safeTitle || 'The Living Tree';
+  const people = safe.people;
   const byId = new Map(people.map(p => [p.id, p]));
   const isLiving = id => living.has(id);
 
@@ -212,6 +284,7 @@ export function toGedcom(raw, {title, memories = []} = {}) {
     }
   }
 
+  const orderOf = new Map(people.map((p, i) => [p, before[i].order])); // protect() lets go of it for the living. It says only who comes first
   for (const p of people) {
     const ps = [...new Set((p.parents || []).filter(i => byId.has(i) && i !== p.id))].slice(0, 2);
     if (!ps.length) continue;
@@ -220,7 +293,7 @@ export function toGedcom(raw, {title, memories = []} = {}) {
     const fam = ensureFam(key, pair);
     if (!fam.kidIds.has(p.id)) {
       fam.kidIds.add(p.id);
-      fam.kids.push({id: p.id, order: p.order, birth: p.birth, living: isLiving(p.id), via: p.via});
+      fam.kids.push({id: p.id, order: orderOf.get(p), birth: p.birth, living: isLiving(p.id), via: p.via});
     }
   }
 
@@ -277,6 +350,7 @@ export function toGedcom(raw, {title, memories = []} = {}) {
 
   // Group hosted family memories by deceased target person only.
   const memByPerson = new Map();
+  let left = 0; const touched = new Set(tidied);
   for (const m of Array.isArray(memories) ? memories : []) {
     if (!m || typeof m !== 'object') continue;
     if (m.state !== undefined && m.state !== 'shown') continue;
@@ -284,13 +358,14 @@ export function toGedcom(raw, {title, memories = []} = {}) {
     if (kind !== 'memory') continue;
     const target = m.person || m.note?.person;
     if (!target || !byId.has(target) || isLiving(target)) continue;
-    const body = String(m.note?.text ?? m.text ?? '').replace(/\r\n|\r/g, '\n').trim();
-    if (!body) continue;
-    const by = writer(squash(m.by ?? m.note?.by ?? ''), shows);
+    const whole = String(m.note?.text ?? m.text ?? '').replace(/\r\n|\r/g, '\n').trim(), body = keeper.tell(target, whole).trim();
+    if (!body) { if (whole) left++; continue; }
+    if (squash(body) !== squash(whole)) touched.add(nameOf(byId.get(target)));
+    const by = writer(squash(keeper.scrub(squash(m.by ?? m.note?.by ?? ''))), shows);
     const when = formatMemoryDate(m.at);
     const head = `Memory${by ? ' from ' + by : ''}${when ? ' (' + when + ')' : ''}: `;
-    const list = memByPerson.get(target);
-    if (list) list.push(head + body);
+    const told = memByPerson.get(target);
+    if (told) told.push(head + body);
     else memByPerson.set(target, [head + body]);
   }
 
@@ -299,8 +374,9 @@ export function toGedcom(raw, {title, memories = []} = {}) {
   out.push('0 HEAD');
   out.push('1 SOUR LIVING_TREE');
   emitLine(out, 2, 'NAME', 'The Living Tree');
-  emitLine(out, 2, 'VERS', '1.3.0');
+  emitLine(out, 2, 'VERS', VERSION);
   emitLine(out, 2, '_TREE', treeTitle);
+  out.push('1 SUBM @U1@');
   out.push('1 GEDC');
   out.push('2 VERS 5.5.1');
   out.push('2 FORM LINEAGE-LINKED');
@@ -309,6 +385,10 @@ export function toGedcom(raw, {title, memories = []} = {}) {
   emitLine(out, 1, 'FILE', safeFile(treeTitle));
   const heartFirst = Array.isArray(safe.config?.heart) ? safe.config.heart[0] : '';
   if (heartFirst && indiXref.has(heartFirst)) out.push(`1 _ROOT ${indiXref.get(heartFirst)}`);
+
+  // 5.5.1 asks for a submitter. Nobody's name is known here, so it is the app itself.
+  out.push('0 @U1@ SUBM');
+  emitLine(out, 1, 'NAME', 'The Living Tree');
 
   for (const p of people) {
     const xref = indiXref.get(p.id);
@@ -352,7 +432,7 @@ export function toGedcom(raw, {title, memories = []} = {}) {
         const nUrls = [];
         const addNUrl = (rawUrl, rawLabel) => {
           const u = safeUrl(rawUrl);
-          if (!u || nUrls.some(x => x.url === u)) return;
+          if (!u || MAILBOX.test(decoded(u)) || nUrls.some(x => x.url === u)) return;
           nUrls.push({url: u, label: squash(rawLabel)});
         };
         addNUrl(p.notable.url, p.notable.label);
@@ -415,7 +495,7 @@ export function toGedcom(raw, {title, memories = []} = {}) {
       } else if (fam.wed === true) {
         out.push('1 MARR Y');
       } else if (fam.wed === false) {
-        out.push('1 NO MARR');
+        out.push('1 EVEN', '2 TYPE Not married'); // 5.5.1 has no tag for this. NO MARR came with version 7
       }
       if (fam.ended) out.push('1 DIV Y');
     }
@@ -424,7 +504,7 @@ export function toGedcom(raw, {title, memories = []} = {}) {
   for (const s of sours) {
     out.push(`0 ${s.xref} SOUR`);
     if (s.title) emitLine(out, 1, 'TITL', s.title);
-    if (s.url) emitLine(out, 1, 'WWW', s.url);
+    if (s.url) emitLine(out, 1, 'PUBL', s.url); // a source has no WWW in 5.5.1
   }
 
   for (const n of notes) {
@@ -432,5 +512,13 @@ export function toGedcom(raw, {title, memories = []} = {}) {
   }
 
   out.push('0 TRLR');
-  return out.join('\r\n') + '\r\n';
+  return {ged: out.join('\r\n') + '\r\n', living: living.size, tidied: [...touched], memories: left, title: treeTitle, retitled, named: shows !== 'names' && living.size > 0 && notes.length + sours.length > 0};
 }
+
+/** What to tell whoever saves the file, or ''. @param {{tidied: string[], memories: number, retitled: boolean, named?: boolean}} result */
+export const leftOut = ({tidied, memories, retitled, named}) => [
+  named && 'Some words may still name someone living. Please read the file before you share it.',
+  memories && 'Some memories are not in the file. They may speak of someone living.',
+  retitled && 'The title of the tree is not in the file, as it may name someone living.',
+  tidied.length && 'Something private was taken out of the words about ' + tidied.slice(0, 5).join(', ') + (tidied.length > 5 ? ' and ' + (tidied.length - 5) + ' more' : '') + '.'
+].filter(Boolean).join(' ');

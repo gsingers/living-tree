@@ -76,7 +76,7 @@ test('a very large file is read in short steps', async () => {
   // processor time, not the clock on the wall, so a busy computer does not fail it
   const now = () => { const u = process.threadCpuUsage ? process.threadCpuUsage() : process.cpuUsage(); return (u.user + u.system) / 1000; };
   let turns = 0, last = now(), longest = 0; const r = await parseGedcom(new Uint8Array(Buffer.from(t)), {onProgress: p => { assert.ok(p.part >= 0 && p.part <= 1); }, rest: () => { turns++; longest = Math.max(longest, now() - last); return new Promise(ok => setTimeout(() => { last = now(); ok(); }, 0)); }});
-  assert.equal(r.people.length, n); assert.ok(turns > 20, 'it stopped to breathe'); longest = Math.max(longest, now() - last); assert.ok(longest < 250, 'longest step ' + longest); await assert.rejects(parseGedcom(new Uint8Array(Buffer.from(t)), {signal: {aborted: true}}), {code: 'stopped'});
+  assert.equal(r.people.length, n); assert.ok(turns > 20, 'it stopped to breathe'); longest = Math.max(longest, now() - last); const most = process.env.NODE_V8_COVERAGE ? 1000 : 250; /* counting lines makes it much slower */ assert.ok(longest < most, 'longest step ' + longest); await assert.rejects(parseGedcom(new Uint8Array(Buffer.from(t)), {signal: {aborted: true}}), {code: 'stopped'});
 });
 // The work is done in one go, so nothing in a strange file may take longer and longer as it grows.
 test('no file can freeze the page', async () => {

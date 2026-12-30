@@ -79,6 +79,7 @@ Two things need a text editor and a few commands, for now:
 
 - The words are in English. Names can be in any script.
 - GEDCOM files do not hold your photos, so you add those yourself.
+- You can take your tree to another family history program: **Download GEDCOM** is in **Help**, and on the last step of **Make your own**. Living people have only a name and their family links in it.
 - People and notes that visitors add stay in their own browser until they choose **Save a copy for the family**. That copy is a new file. It does not change yours.
 - Did relatives send copies back? Open your own tree, choose **Change this tree**, and bring their copies one at a time. The people and notes they added join yours.
 - Notes in the time capsule come along when you change your tree. On the last step you can leave them out, and they stay out of that file and its copies.
@@ -95,6 +96,7 @@ npm test            # run the tests
 npm run build       # make dist/living-tree.html from the example family
 npm run check       # open that page in Chrome, wide and at phone size, and look for errors
 npm run check:family # open it as a website would, and add, take back and delete things
+npm run check:maker # make trees with it, save them and open them again
 ```
 
 Build a page from your own family file:
@@ -104,7 +106,13 @@ node scripts/import.mjs family.ged my-family/tree.json
 node scripts/build.mjs my-family/tree.json my-family/our-tree.html
 ```
 
-Both use the same rules about living people as the page does. `build.mjs` tells you what it left out. Run `import.mjs` with `--help` to see its choices.
+Or turn a tree into a GEDCOM file:
+
+```sh
+node scripts/export.mjs my-family/tree.json my-family/our-tree.ged
+```
+
+All three use the same rules about living people as the page does. `build.mjs` tells you what it left out. Run `import.mjs` with `--help` to see its choices.
 
 | Where | What |
 | --- | --- |
@@ -118,8 +126,9 @@ Both use the same rules about living people as the page does. `build.mjs` tells 
 | `src/book.js` | The first words, the book, the time capsule |
 | `src/maker.js`, `src/maker/` | “Make your own” |
 | `src/import/` | Reads GEDCOM, and takes out what is private |
+| `src/export/` | Writes GEDCOM |
 | `src/score.js`, `src/sound.js` | The music, played live from a few recorded notes |
-| `scripts/` | Build, import, film and voice, the browser check, and the example family |
+| `scripts/` | Build, import, export, film and voice, the browser check, and the example family |
 | `docs/data-format.md` | Everything a `tree.json` can hold |
 
 The example family is made by `npm run sample`. The same family comes out each time.

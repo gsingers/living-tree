@@ -2,14 +2,14 @@
 // This runs while the page loads, before the tree is drawn, so added people grow with everyone else.
 import {PEOPLE, BY_ID, CONFIG, addPerson, everyone} from '../data.js';
 import {openFamily, SHOWS, family, items} from '../family/state.js';
-import {toGedcom} from '../export/gedcom.js';
+import {exportGedcom, leftOut} from '../export/gedcom.js';
 import {livingName} from '../import/privacy.js';
-import {hash, addedId, cleanAdded, cleanNote, readAdded, mergeAdded, drawers, place} from '../import/added.js';
+import {hash, addedId, cleanAdded, cleanNote, readAdded, mergeAdded, openDrawer, place} from '../import/added.js';
 
 // Each tree has its own drawer, so people added to one family never turn up in another.
-// OLD is the drawer of version 1.0.0. Families still open those pages, so it is read and never written.
-const PATH_SCOPE = typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) && !globalThis.livingTreeHost ? '\npath ' + location.pathname : '';
-const HERE = hash((CONFIG.id ? 'id ' + CONFIG.id : 'people ' + PEOPLE.map(p => p.id).sort().join('\n')) + PATH_SCOPE), KEY = 'living-tree.added.v3.' + HERE, OLD = 'living-tree.added.v2.' + HERE, TAG = 'ui-added-people', DATA = 'tree-data';
+// On a website the address of the page is part of its name. What was kept before that is still found: see openDrawer.
+const PATH_SCOPE = typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) && !globalThis.livingTreeHost ? location.pathname : '';
+const DRAWER = openDrawer(() => localStorage, CONFIG.id ? 'id ' + CONFIG.id : 'people ' + PEOPLE.map(p => p.id).sort().join('\n'), PATH_SCOPE), TAG = 'ui-added-people', DATA = 'tree-data';
 const shown = r => ({...r, name: livingName({name: r.name}, SHOWS)});
 const json = v => JSON.stringify(v).replace(/</g, '\\' + 'u003c'), esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); // so no name can ever close a tag
 
@@ -28,17 +28,16 @@ function skeleton() { // the page as it was sent, with the big script left out u
 }
 const page = skeleton();
 
-const drawer = () => drawers(localStorage.getItem(OLD), localStorage.getItem(KEY));
 (function load() {
-  try { mine = drawer(); } catch { remembers = false; }
-  const inside = readAdded(document.getElementById(TAG)?.textContent), all = mergeAdded(inside, mine), {placed, waiting} = place(all.people, i => BY_ID.has(i), CONFIG.settled);
+  const inside = readAdded(document.getElementById(TAG)?.textContent); try { mine = DRAWER.read({inside: inside.people}); } catch { remembers = false; }
+  const all = mergeAdded(inside, mine), {placed, waiting} = place(all.people, i => BY_ID.has(i), CONFIG.settled);
   for (const r of all.people) first.set(r.id, shown(r)); for (const r of placed) put(r); lost = waiting; capsule = all.notes; shut = inside.gone;
 })();
 openFamily(); // what the family added on a website is laid over all of this, and is never kept here or in a saved copy
 function put(r) { const q = shown(r); records.push(q); if (!first.has(q.id)) first.set(q.id, q); return addPerson({...q, parents: [...q.parents], spouses: q.spouses.map(s => ({...s}))}); }
 // The same tree may be open in another tab, or in an older copy, so what is in the drawer now is read again and never written over.
 function keep() {
-  try { const now = drawer(); mine = mergeAdded(now, {people: records.map(r => first.get(r.id) || r), gone: mine.gone, notes: capsule}); localStorage.setItem(KEY, JSON.stringify({v: 1, ...mine})); remembers = true; } catch { remembers = false; }
+  try { const now = DRAWER.read({saving: true}); mine = mergeAdded(now, {people: records.map(r => first.get(r.id) || r), gone: mine.gone, notes: capsule}); DRAWER.write(mine); remembers = true; } catch { remembers = false; }
   return remembers;
 }
 
@@ -79,7 +78,8 @@ export function saveCopy() {
 }
 export function saveGedcom() {
   const memories = family.on ? items().filter(i => i.state === 'shown' && i.note.kind === 'memory') : [];
-  const ged = toGedcom({v: 1, config: {...CONFIG}, people: everyone()}, {title: CONFIG.title, memories});
+  const out = exportGedcom({v: 1, config: {...CONFIG}, people: everyone()}, {title: CONFIG.title, memories}), {ged} = out;
   const u = URL.createObjectURL(new Blob([ged], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a');
-  a.href = u; a.download = fileName(CONFIG.title).replace(/\.html$/, '.ged'); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return true;
+  a.href = u; a.download = fileName(out.title).replace(/\.html$/, '.ged'); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  return leftOut(out);
 }

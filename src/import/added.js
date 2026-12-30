@@ -29,6 +29,33 @@ export function mergeAdded(a, b) {
 // What a browser keeps for one tree. Pages of version 1.0.0 write their whole drawer over, and drop whoever they cannot place. So their drawer is only read, and never trusted to hold everyone
 export const drawers = (old, now) => mergeAdded(readAdded(old), readAdded(now));
 
+// The drawer of one tree in this browser. storage: a function that gives localStorage, which may throw. path: the address of a page on a website, or '' for a file.
+// The address became part of the name later. What was kept without it is brought over once, for everyone who opened the tree before. It is only read, so other pages still find it.
+// Whoever is taken out of it is written down beside it, so they do not come back at another address of the same tree.
+export function openDrawer(storage, name, path) {
+  const keys = id => ['living-tree.added.v2.' + id, 'living-tree.added.v3.' + id], [old, now] = keys(hash(path ? name + '\npath ' + path : name)), [oldPlain, plain] = keys(hash(name)), out = 'living-tree.removed.v1.' + hash(name);
+  const hasId = /^id /.test(name); // without an id, another family's tree may have the same name, and must not see these
+  const moved = s => { try { return JSON.parse(s)?.moved === 1; } catch { return false; } };
+  const before = s => !hasId ? readAdded('') : drawers(s.getItem(oldPlain), s.getItem(plain));
+  const tell = (s, gone) => { // only about who is in the old drawer. Nothing else is told to other addresses
+    if (!gone.length) return; const was = before(s), ids = new Set([...[...was.people, ...was.notes].map(x => x.id), ...was.gone]), had = readAdded(s.getItem(out)).gone, all = [...new Set([...had, ...gone.filter(i => ids.has(i))])];
+    if (all.length > had.length) s.setItem(out, JSON.stringify({v: 1, gone: all}));
+  };
+  return {
+    // inside: people whom the page itself holds.
+    // saving: what the page shows is about to be written, so what was taken out at another address waits until the page is opened again
+    read({saving = false, inside = []} = {}) {
+      const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); if (!path) return mine;
+      try { tell(s, mine.gone); } catch { /* full, or read only */ }
+      const first = before(s), was = first.people, taken = [...new Set([...readAdded(s.getItem(out)).gone, ...first.gone])], away = new Set(taken), shared = new Set(was.map(p => p.id)), all = [...was, ...mine.people, ...inside], ends = p => [...p.parents, ...p.spouses.map(x => x.id)], beside = new Set(all.filter(p => !away.has(p.id) && (!shared.has(p.id) || ends(p).every(i => away.has(i)))).flatMap(ends)); // of those who came from the old drawer, only who would have nobody left
+      for (const i of beside) for (const p of all) if (p.id === i) for (const e of ends(p)) beside.add(e); // and whoever these stand beside, up to the tree
+      const gone = saving ? [] : taken.filter(i => !beside.has(i)); // whoever was added here beside them would lose their place
+      return mergeAdded(moved(here) ? mine : mergeAdded({...first, gone: []}, mine), {people: [], notes: [], gone});
+    },
+    write(d) { const s = storage(); s.setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); if (path) tell(s, list(d.gone)); }
+  };
+}
+
 // Finds the place of each added person in this tree. has(id): is this person in the file. settled: what the owner did with people added before.
 // Gives {placed: parents before children, waiting: who has nobody to stand beside here}. A link is never moved to somebody else.
 export function place(people, has, settled = {}) {

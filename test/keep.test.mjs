@@ -5,7 +5,7 @@ import {parseGedcom} from '../src/import/gedcom.js';
 import {readTree} from '../src/import/open.js';
 import {createWork} from '../src/maker/work.js';
 import {hash, addedId, place, mergeAdded, readAdded} from '../src/import/added.js';
-import {match, judge, bring} from '../src/import/same.js';
+import {match, judge} from '../src/import/same.js';
 
 const ged = async (people, fams) => ({kind: 'gedcom', ...await parseGedcom('0 HEAD\n1 GEDC\n2 VERS 5.5.1\n' + people.map(([x, name, sex, birth, death, more = '']) => '0 @' + x + '@ INDI\n1 NAME ' + name + '\n1 SEX ' + sex + (birth ? '\n1 BIRT\n2 DATE ' + birth : '') + (death ? '\n1 DEAT\n2 DATE ' + death : '') + more).join('\n') + '\n' + fams.map(([h, w, ...c], i) => '0 @F' + i + '@ FAM' + (h ? '\n1 HUSB @' + h + '@' : '') + (w ? '\n1 WIFE @' + w + '@' : '') + c.map(k => '\n1 CHIL @' + k + '@').join('')).join('\n') + '\n0 TRLR\n')});
 const OLD = [['A', 'Bertil /Quillfeather/', 'M', '1840', '1901'], ['B', 'Oda /Marrowby/', 'F', '1844', '1910']], CORE = [['C', 'Arne /Quillfeather/', 'M', '4 MAY 1870', '1940'], ['D', 'Signe /Tolliver/', 'F', '1873', '1951'], ['E', 'Tobias /Quillfeather/', 'M', '1928', '2001'], ['F', 'Greta /Ashlock/', 'F', '1931', '2010'], ['G', 'Nora /Quillfeather/', 'F', '1958', ''], ['H', 'Owen /Quillfeather/', 'M', '1961', '']], FAMS = [['C', 'D', 'E'], ['E', 'F', 'G', 'H']];

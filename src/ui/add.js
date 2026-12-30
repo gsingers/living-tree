@@ -1,6 +1,5 @@
 // "Add yourself": one warm question at a time, up to someone the tree already knows.
 import {BY_ID, NOW, spousesOf} from '../data.js';
-import * as bus from '../bus.js';
 import {h, btn} from './dom.js';
 import {makeSearch, find, stale} from './search.js';
 import {years, toHeart, cap, diedYoung, firstName, forgetKin, pretty} from './facts.js';
@@ -53,7 +52,7 @@ export function createAdd({panel, go, welcome, changed}) {
   }
   function askMate() { nameForm({title: 'Do you have a husband, wife or partner?', lead: 'Add them beside you, or skip this.', label: 'Their name', ask: 'They are my…', options: [['M', 'Husband'], ['F', 'Wife'], ['U', 'Partner']], here: {ask: 'Do you mean one of these? They are already here.', pick: id => { mate = id; confirm(); }}, skip: ['Skip', () => { mate = null; confirm(); }], back: askParent, go: q => { mate = q; confirm(); }}); }
   function confirm() {
-    const k = BY_ID.get(known), nm = x => typeof x === 'string' ? pretty(BY_ID.get(x).name) : x.name, line = [];
+    const nm = x => typeof x === 'string' ? pretty(BY_ID.get(x).name) : x.name, line = [];
     if (married) line.push(me.name + ', ' + words(me.sex, 'husband or partner', 'wife or partner', 'husband, wife or partner') + ' of ' + nm(known) + '.');
     else { const up = [me, ...chain]; up.forEach((p, i) => line.push(p.name + ', ' + words(p.sex, 'son', 'daughter', 'child') + ' of ' + (up[i + 1]?.name || nm(known) + (other ? ' and ' + nm(other) : '')) + '.')); if (mate) line.push('Beside you: ' + nm(mate) + '.'); }
     show(h('h2', {class: 'ui-h'}, 'Does this look right?'), h('ul', {class: 'ui-story ui-src'}, line.map(t => h('li', null, t))), h('div', {class: 'ui-acts'}, btn('Light my place on the tree', make, {class: 'ui-main'}), btn('Back', married ? askSpouse : askMate)), note());

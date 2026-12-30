@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {exportGedcom} from '../src/export/gedcom.js';
 import {parseGedcom} from '../src/import/gedcom.js';
 import {readTree} from '../src/import/open.js';
 import {createWork, splitPages, leftOut, PAGE} from '../src/maker/work.js';
@@ -41,4 +42,45 @@ test('a grave or a bare mark without a date is asked about', async () => {
 test('the maker promises only what is true', () => {
   const s = read('src/maker/steps.js'); assert.doesNotMatch(s, /never put in for anyone/); assert.match(s, /We cannot find them all, so please read the finished tree/); assert.match(s, /Your first photo needs a few words with it/);
   assert.doesNotMatch(read('src/maker/parts.js'), /o\.area \? 5000/); assert.doesNotMatch(read('src/maker/people.js'), /area: true, max:/); assert.doesNotMatch(s, /area: true, max:/); // no box for long words cuts them
+});
+
+const who = (id, name, more) => ({id, name, sex: 'F', parents: [], spouses: [], sources: [], conflicts: [], ...more}), DEAD = {birth: '1880', death: '1950', living: false};
+const treeOf = (people, config) => ({kind: 'tree', people, first: 'a', title: 'Kin', families: 1, problems: [], config: {id: 'tree-1', heart: ['a'], ...config}, trust: true});
+const KIN = () => [who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees. Zed Quill is ill.'}), who('p1', 'Zed Quill', {living: true, parents: ['a']})];
+
+test('stories stay in the GEDCOM file when a tree that hides names is opened again, changed, or joined with such a copy', () => {
+  const w = createWork(); w.begin(treeOf(KIN(), {shows: 'first'})); const again = createWork(); again.begin(readTree(structuredClone(w.compose().raw)));
+  again.set({title: 'Harvest book', people: again.s.people.map(p => p.id === 'a' ? {...p, bio: p.bio + ' She baked.'} : p)});
+  again.join(treeOf([who('a', 'Ada Moss', DEAD), who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps.'}), who('p7', 'Living', {living: true, parents: ['a']})], {shows: 'living'}));
+  const out = exportGedcom(again.compose().raw); for (const kept of ['She kept bees. She baked.', 'She drew maps.', '_TREE Harvest book']) assert.ok(out.ged.includes(kept), kept);
+  assert.doesNotMatch(out.ged, /Quill/); // taken out when the tree was saved, as his whole name was known then
+});
+
+test('joining a copy leaves the stories about its dead alone, also when it does not say who has died', () => {
+  const w = createWork(); w.begin(treeOf([who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees. Zeb Quill taught her in 1890.'})]));
+  w.join(treeOf([who('a', 'Ada Moss', DEAD), who('added-cora0000000000', 'Cora Moss', {birth: '1905', death: '1980', parents: ['a']}), who('z', 'Zeb Quill', {birth: '1840', death: '1900'})]));
+  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.equal(w.compose().raw.people.find(p => p.name === 'Ada Moss').bio, 'She kept bees. Zeb Quill taught her in 1890.');
+});
+
+test('no living name gets into a tree that hides it by way of a joined copy', () => {
+  // Zed is no close family of the people whose stories name him, so only his whole name gives him away
+  const mid = who('m', 'Ida Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a']}), low = who('l', 'Una Moss', {...DEAD, birth: '1930', death: '1999', parents: ['m']}), zed = name => who('p1', name, {living: true, parents: ['l']}), ada = who('a', 'Ada Moss', DEAD);
+  const w = createWork(); w.begin(treeOf([ada, mid, low, zed('Zed')], {shows: 'first', made: 1}));
+  w.join(treeOf([{...ada, parents: ['new-1234567890123']}, mid, low, zed('Zed Vane'), who('new-1234567890123', 'Cora Moss', {...DEAD, birth: '1850', death: '1910', bio: 'A friend of Zed Vane. She sang.'})]));
+  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.doesNotMatch(exportGedcom(w.compose().raw).ged, /Vane/);
+});
+
+
+test('somebody who is living here is also known by the name a copy gives, though the copy says otherwise', () => {
+  const line = [who('a', 'Ada Moss', DEAD), who('m', 'Ida Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a']}), who('l', 'Una Moss', {...DEAD, birth: '1930', death: '1999', parents: ['m']})], ann = (name, more) => who('p1234567890123', name, {birth: '1960', parents: ['l'], ...more});
+  const w = createWork(); w.begin(treeOf([...line, ann('Ann Moss', {living: true})]));
+  w.join({...treeOf([...line.map(p => p.id === 'a' ? {...p, parents: ['new-1234567890123']} : p), ann('Ann Hill', {death: '2001'}), who('new-1234567890123', 'Cora Moss', {...DEAD, birth: '1850', death: '1910', bio: 'She sang. Ann Hill has the clock.'})]), trust: false});
+  const cora = w.compose().raw.people.find(p => p.name === 'Cora Moss'); assert.equal(cora.bio, 'She sang.');
+});
+
+test('an older copy does not make somebody living again who has died here', () => {
+  const ada = who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees. Ida Hill baked the bread.'}), ida = (name, more) => who('p1234567890123', name, {birth: '1930', parents: ['a'], ...more});
+  const w = createWork(); w.begin(treeOf([ada, ida('Ida Moss', {death: '2024', living: false})]));
+  w.join(treeOf([{...ada, bio: ''}, ida('Ida Hill', {living: true}), who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a']})]));
+  assert.ok(w.s.people.some(p => p.name === 'Cora Moss')); assert.equal(w.compose().raw.people.find(p => p.name === 'Ada Moss').bio, 'She kept bees. Ida Hill baked the bread.');
 });

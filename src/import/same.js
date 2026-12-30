@@ -79,6 +79,7 @@ export function bring(target, source, to, extras, {strict = false} = {}) {
 
 // What a second copy of the same tree has that this one does not. out: people who were taken out of mine. now(id): what became of an id, or '' when it was taken out before.
 // own: the copy is the very page this one was opened from, so its ids are the same without a doubt.
+/** @param {any[]} mine @param {any[]} theirs @param {any} [options] */
 export function extra(mine, theirs, {out = [], now = () => undefined, own = false} = {}) {
   const M = new Map(mine.map(p => [p.id, p])), both = theirs.filter(p => M.has(p.id)), agrees = p => alike.some(f => f(p, M.get(p.id)) || f(M.get(p.id), p)), seen = both.filter(p => known(p) && known(M.get(p.id))), steady = own || seen.filter(agrees).length >= .8 * seen.length, long = i => /^(added-[a-z0-9]{12,}|(p|new-)\d{10,})$/.test(i);
   // An older page could give a number to somebody else after a newer family file. Then only those who can be told apart by name are the same
