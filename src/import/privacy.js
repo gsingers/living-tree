@@ -1240,13 +1240,11 @@ const TITLE = 'title ',
   flat = s => text(s).replace(/\s+/g, ' ').trim();
 export const wordMark = s => hash(flat(s)),
   titleMark = s => wordMark(TITLE + s);
-/** The list of marks, or null when the names are whole. Trees made before there were marks have none. @param {any} config @returns {string[] | null} */
-export const cutWords = config =>
-  Array.isArray(config?.words)
-    ? config.words.filter(w => typeof w === 'string')
-    : config?.made === 1 && ['first', 'living'].includes(config.shows)
-      ? []
-      : null;
+/** The list of marks, or null when the names are whole. Trees made before there were marks have none, and where nobody is living no name was cut. @param {any} config @param {any[]} people @returns {string[] | null} */
+export const cutWords = (config, people) => {
+  if (Array.isArray(config?.words)) return config.words.filter(w => typeof w === 'string');
+  return config?.made === 1 && ['first', 'living'].includes(config.shows) && list(people).some(p => p && p.living !== false) ? [] : null;
+};
 const notableText = n => {
   const c = sanitizeNotable(n) || {};
   return [c.summary, c.label, c.url, ...list(c.links).flatMap(l => [l.label, l.url])].filter(Boolean).join(' ');
@@ -1293,7 +1291,7 @@ export function protect(
     keepPhotos = false,
     known = [],
     longest = LONGEST,
-    cut: before = cutWords(raw.config) !== null,
+    cut: before = cutWords(raw.config, raw.people) !== null,
     doubt = doubted(raw.config, raw.people),
     now = new Date().getFullYear()
   } = {}
@@ -1609,7 +1607,7 @@ export function protect(
         ].filter(s => typeof s === 'string' && !s.startsWith('data:'));
   const titles = ['title', 'family', 'bookTitle'].filter(k => out.config[k] && (speaks(out.config[k]) || over(out.config[k])));
   // whoever reads this tree later has no names to check with, so it says which words were checked while they were known
-  const had = new Set(cutWords(c)),
+  const had = new Set(cutWords(c, people)),
     unsure = new Set(doubt.map(to)),
     sure = (text, id) => (!before && !unsure.has(id)) || had.has(wordMark(text)),
     told = out.people.flatMap(p => (p.living ? [] : wordsIn(p).map(t => [wordMark(t), sure(t, p.id)]))),
@@ -1759,7 +1757,7 @@ export function guard(raw, {now} = {}) {
     };
   // from here on the names are cut. A mark stays only as long as its text, as it could be used to guess what the text was
   const cut =
-    cutWords(raw.config) ||
+    cutWords(raw.config, living.size ? people : []) ||
     (shows !== 'names' &&
     (looksCut(
       people.filter(p => L(p.id)).map(p => text(p.name)),

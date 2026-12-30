@@ -1,3 +1,4 @@
+import {guard} from '../src/import/privacy.js';
 import {exportGedcom} from '../src/export/gedcom.js';
 // What a person types in the maker is never lost, cut or left out without a word. Everyone here is invented.
 import test from 'node:test';
@@ -77,4 +78,17 @@ test('a newer family file brings the names back, and only what was kept from the
   const w = createWork(); w.begin(await file('She kept bees.')); w.set({mode: 'first', notes: true}); const saved = w.compose().raw;
   const again = createWork(); again.begin(readTree(structuredClone(saved))); again.begin(await file('She kept bees. She baked bread.'), 'a newer file', {}, {same: true}); again.set({notes: true}); assert.equal(again.s.cut, false);
   const out = exportGedcom(again.compose().raw); assert.match(out.ged, /She baked bread/); assert.deepEqual(out.unchecked, []);
+});
+
+test('in a tree where nobody is living, nothing is doubted', () => {
+  const w = createWork(); w.begin(treeOf([who('a', 'Ada Moss', {...DEAD, bio: 'She kept bees.'})])); w.set({mode: 'first', title: 'Moss book'}); const raw = w.compose().raw, out = exportGedcom(raw);
+  assert.match(out.ged, /She kept bees/); assert.equal(out.title, 'Moss book'); const again = createWork(); again.begin(readTree(structuredClone(raw))); assert.equal(again.s.cut, false); assert.equal(exportGedcom(guard(raw).raw).title, 'Moss book');
+});
+
+test('doubt goes along when a copy is joined to another tree, and never spreads to the owner’s own words', () => {
+  const cora = who('added-cora0000000000', 'Cora Moss', {...DEAD, birth: '1905', death: '1980', parents: ['a'], bio: 'She drew maps.'}), b = createWork(); b.begin(treeOf(KIN())); b.join(treeOf([KIN()[0], cora], {shows: 'living', words: []}));
+  const mid = readTree(structuredClone(b.compose().raw)); assert.equal(mid.config.doubt.length, 1);
+  const a = createWork(); a.begin(treeOf(KIN())); a.join(mid); const out = exportGedcom(a.compose().raw); assert.doesNotMatch(out.ged, /maps/); assert.deepEqual(out.unchecked, ['Cora Moss']); assert.match(out.ged, /She kept bees/);
+  const own = who('a', 'Ada Moss', {...DEAD, sources: [{title: 'Parish register', url: ''}], conflicts: ['The stone says 1881']});
+  for (const mode of ['names', 'first']) { const w = createWork(); w.begin(treeOf([own, KIN()[1]])); w.set({mode}); w.join(treeOf([who('a', 'Ada Moss', {...DEAD, bio: 'She drew maps.'}), who('p1', 'Living', {living: true, parents: ['a']})], {shows: 'living', words: []})); assert.match(w.person('a').bio, /maps/); const r = exportGedcom(w.compose().raw); assert.match(r.ged, /Parish register/, mode); assert.match(r.ged, /The stone says 1881/); assert.doesNotMatch(r.ged, /maps/); assert.deepEqual(r.unchecked, ['Ada Moss']); }
 });
