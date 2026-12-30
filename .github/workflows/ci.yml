@@ -21,7 +21,8 @@ jobs:
       - run: npm run lint
       - run: npm run types
       - run: npm run format:check
-      # the tests, and at least 80% of all the lines in the files they load
+      - run: npm test
+      # the same tests, and at least 80% of all the lines in the files they load. Time limits count above, as this is slower
       - run: npm run test:cover
       - run: npm run build
 
