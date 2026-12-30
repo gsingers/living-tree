@@ -30,7 +30,7 @@ export function wayBetween(a,b,year){const d=apart(a,b),A=at(a),B=at(b),za=zoneO
  const s=seaWay(A,B,year),ship=year>=1866?'steamer':'ship';if(!s){const m=byLand(a,b,year,d);return{pts:land(a,b).pts,by:{0:m},mode:m,sea:false}}
  const pts=[],by={},go=(p,q,here)=>{const g=apart(p,q);if(g<25)return 0;by[pts.length]=byLand(here,here,year,g);pts.push(...land(p,q).pts);return g},port=p=>p&&{lat:p[0],lon:p[1],via:true};
  // path index 0 is the start itself, so a point pushed now has index pts.length + 1
- const from=port(s.from),to=port(s.to);let run=0;if(from&&(run=go(a,from,a)))pts.push(from);by[pts.length]=ship;
+ const from=port(s.from),to=port(s.to);if(from&&go(a,from,a))pts.push(from);by[pts.length]=ship;
  const line=[from?at(from):A,...s.pts,to?at(to):B],named=new Map();line.forEach((p,i)=>{if(!i)return;const g=km(line[i-1],p),m=between(line[i-1],p,.5),n=seaName(m[0],m[1]);if(g>450&&g>(named.get(n)?.g||0))named.set(n,{g,i,m})});
  s.pts.forEach((p,i)=>{for(const[n,v]of named)if(v.i===i+1)pts.push({lat:v.m[0],lon:v.m[1],via:true,name:n});pts.push({lat:p[0],lon:p[1],via:true})});for(const[n,v]of named)if(v.i===line.length-1)pts.push({lat:v.m[0],lon:v.m[1],via:true,name:n});
  if(to&&apart(to,b)>=25){pts.push(to);const k=pts.length,g=byLand(b,b,year,apart(to,b));by[k]=g;pts.push(...land(to,b).pts)}
@@ -38,7 +38,7 @@ export function wayBetween(a,b,year){const d=apart(a,b),A=at(a),B=at(b),za=zoneO
 
 // ---- the journeys of one family
 export function workOut(tree){
- const{people,config,now}=tree,by=new Map(people.map(p=>[p.id,p])),kids=new Map();for(const p of people)for(const q of p.parents)(kids.get(q)||kids.set(q,[]).get(q)).push(p.id);
+ const{people,config}=tree,by=new Map(people.map(p=>[p.id,p])),kids=new Map();for(const p of people)for(const q of p.parents)(kids.get(q)||kids.set(q,[]).get(q)).push(p.id);
  const show=new Set(people.filter(p=>mayShow(p)).map(p=>p.id)),spot=new Map();for(const p of people)if(show.has(p.id)&&p.birthPlace){const l=locate(p.birthPlace);if(l)spot.set(p.id,l)}
  // a bare 'Georgia' or 'Birmingham' may be settled by where the closest family were born
  const settled=new Map();for(const p of people)if(show.has(p.id)&&p.birthPlace&&!spot.has(p.id)){const kin=[...p.parents,...(kids.get(p.id)||[]),...p.spouses.map(s=>s.id),...p.parents.flatMap(q=>kids.get(q)||[])].slice(0,60),near=[...new Set(kin.map(i=>spot.get(i)?.country).filter(Boolean))];if(near.length===1){const l=locate(p.birthPlace,near);if(l)settled.set(p.id,l)}}for(const[k,v]of settled)spot.set(k,v);
@@ -70,7 +70,7 @@ export function workOut(tree){
 
  // ---- write each one down
  const places={},keys=[],keyOf=p=>{const k=keys.find(([,q])=>apart(p,q)<12&&p.name===q.name);if(k)return k[0];const n='place-'+(keys.length+1);keys.push([n,p]);places[n]={name:p.name,lat:p.lat,lon:p.lon};return n};let via=0;
- const N=id=>called(by.get(id))||'one of the family',poss=s=>s+'’s',when=id=>{const y=born(id);return y?(vague(by.get(id).birth)?'around ':'in ')+y:''};
+ const N=id=>called(by.get(id))||'one of the family',when=id=>{const y=born(id);return y?(vague(by.get(id).birth)?'around ':'in ')+y:''};
  const span=(a,b)=>a&&b?'Between '+a+' and '+b:b?'By '+b:a?'After '+a:'';
  const first=s=>s.split(',')[0],NONE='one of the family';
  // 'from Cork to Sligo, Ireland': the country once is enough

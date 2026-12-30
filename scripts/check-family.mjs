@@ -1,6 +1,6 @@
 // Opens a built page the way a website would: in a locked frame, with livingTreeHost.family (docs/data-format.md). The website here is a pretend one that keeps everything in memory.
 // Then it does what a family does: adds a memory, a photo and a person, takes them back, and tries what must not work. Only for testing. It needs a page of the example family.
-// Usage: node scripts/check-family.mjs [page.html]   Set CHROME_PATH if Chrome is not in its usual place. SOFT=1 is for a computer without a graphics card: the 3D picture is not painted, unless SHOTS is set. SHOTS=folder keeps pictures of every screen.
+// Usage: node scripts/check-family.mjs [page.html]   Set CHROME_PATH if Chrome is not in its usual place. SOFT=1 is for a computer without a graphics card: the 3D picture is not painted, unless SHOTS is set. SHOTS=folder keeps pictures of every screen. PART=1/4 does a quarter of it, so the parts can run side by side.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +8,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import puppeteer from 'puppeteer-core';
 import {jpeg} from '../src/family/rules.js';
+import {myPart, watch} from './cover.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), page = path.resolve(process.argv[2] || path.join(root, 'dist/living-tree.html')), soft = process.env.CI || process.env.SOFT, SHOTS = process.env.SHOTS, nap = ms => new Promise(r => setTimeout(r, ms));
 if (!fs.existsSync(page)) { console.error('There is no page at ' + page + '. Run "npm run build" first.'); process.exit(1); }
 const html = fs.readFileSync(page, 'utf8').replace(',"sample":true', ''), TREE = 'sample-fernsby-hollowell', NELL = 'nell-fernsby-1913', MARIAM = JSON.parse(html.match(/<script type="application\/json" id="tree-data">([\s\S]*?)<\/script>/)[1]).people.find(p => p.name === 'Mariam Naccouzi').id, LOOKS = [['phone', {width: 390, height: 844, isMobile: true, hasTouch: true}], ['wide', {width: 1280, height: 800}]];
@@ -39,7 +40,8 @@ async function still(el) {
   for (let i = 0, old = ''; ; i++) { const box = await el.evaluate(e => { const r = e.getBoundingClientRect(); return {ok: e.isConnected && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), h: r.height, at: r.x + ' ' + r.y}; }); if (box.ok && box.at === old || i > 99) return box; old = box.at; await nap(150); }
 }
 async function visit(look, size, name, given, work, {framed = true, plain = false, shows = ''} = {}) {
-  const at = look + ' ' + name, bad = m => wrong.push(at + ': ' + String(m).slice(0, 300)), own = await chrome.createBrowserContext(), tab = await own.newPage(), file = look + '-' + name.replace(/\W+/g, '-'); let step = 0;
+  if (!myPart()) return;
+  const at = look + ' ' + name, bad = m => wrong.push(at + ': ' + String(m).slice(0, 300)), own = await chrome.createBrowserContext(), tab = await own.newPage(), seen = await watch(tab), file = look + '-' + name.replace(/\W+/g, '-'); let step = 0;
   tab.on('pageerror', e => bad(e.message)); tab.on('console', m => m.type() === 'error' && !/focus-without-user-activation|screen-wake-lock/.test(m.text()) && !(plain && /WebGL|3D is not/.test(m.text())) && bad(m.text())); tab.on('request', r => /^(file|data|blob|about):/.test(r.url()) || bad('tried to reach ' + r.url()));
   try {
     await tab.setViewport(size); if (soft && !SHOTS) await tab.evaluateOnNewDocument(unpainted); if (plain) await tab.evaluateOnNewDocument(() => { const old = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : old.call(this, k, ...a); }; });
@@ -62,7 +64,7 @@ async function visit(look, size, name, given, work, {framed = true, plain = fals
     await work(t); await t.stray(); if (await f.evaluate(() => { const s = document.querySelector('.ui-panel .ui-scroll'); return s && s.scrollWidth > s.clientWidth + 1; })) bad('the panel is wider than the screen');
     const csp = await f.evaluate(() => window.__host?.csp); if (csp) bad('the page was stopped from opening ' + csp); if ((await t.heard()).length) bad('the app sent a message');
   } catch (e) { bad(e.message); if (SHOTS) await tab.screenshot({path: path.join(SHOTS, file + '-WRONG.png')}).catch(() => {}); }
-  await own.close(); console.log((wrong.some(w => w.startsWith(at + ':')) ? 'WRONG  ' : 'fine   ') + at);
+  await seen(); await own.close(); console.log((wrong.some(w => w.startsWith(at + ':')) ? 'WRONG  ' : 'fine   ') + at);
 }
 // A photo that says where it was taken
 async function photo() { const tab = await chrome.newPage(); await tab.setViewport({width: 2600, height: 1700}); await tab.setContent('<body style="margin:0;background:linear-gradient(120deg,#5b4630,#e8c48a)"><div style="margin:300px auto;width:900px;height:1000px;border-radius:50%;background:#3b2c1c">'); const b = Buffer.from(await tab.screenshot({type: 'jpeg', quality: 90})), more = Buffer.from('Exif\0\0GPS 52.1234 N SECRET-PLACE'), head = Buffer.from([0xff, 0xe1, 0, more.length + 2]); await tab.close(); const f = path.join(dir, 'photo.jpg'); fs.writeFileSync(f, Buffer.concat([b.subarray(0, 2), head, more, b.subarray(2)])); return f; }

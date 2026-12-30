@@ -1,7 +1,6 @@
 // The five steps. Each one builds its page from what the maker is holding.
 import {h, icon, btn, field, options, tick, chips, finder, files, plural, names, about, search} from './parts.js';
 import {isApplePhone} from '../silent.js';
-import {openFile} from '../import/open.js';
 import {livingName, shorten, LONGEST, isRaster} from '../import/privacy.js';
 import {roots, branches, depth} from '../import/family.js';
 import {startForm, editor} from './people.js';

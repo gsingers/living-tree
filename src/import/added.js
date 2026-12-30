@@ -29,6 +29,17 @@ export function mergeAdded(a, b) {
 // What a browser keeps for one tree. Pages of version 1.0.0 write their whole drawer over, and drop whoever they cannot place. So their drawer is only read, and never trusted to hold everyone
 export const drawers = (old, now) => mergeAdded(readAdded(old), readAdded(now));
 
+// The drawer of one tree in this browser. storage: a function that gives localStorage, which may throw. path: the address of a page on a website, or '' for a file.
+// The address became part of the name later. What was kept without it is brought over once, for everyone who opened the tree before. It is only read, so other pages still find it.
+export function openDrawer(storage, name, path) {
+  const keys = id => ['living-tree.added.v2.' + id, 'living-tree.added.v3.' + id], [old, now] = keys(hash(path ? name + '\npath ' + path : name)), [oldPlain, plain] = keys(hash(name));
+  const moved = s => { try { return JSON.parse(s)?.moved === 1; } catch { return false; } };
+  return {
+    read() { const s = storage(), here = s.getItem(now), mine = drawers(s.getItem(old), here); return !path || moved(here) ? mine : mergeAdded(drawers(s.getItem(oldPlain), s.getItem(plain)), mine); },
+    write(d) { storage().setItem(now, JSON.stringify({v: 1, ...(path && {moved: 1}), ...d})); }
+  };
+}
+
 // Finds the place of each added person in this tree. has(id): is this person in the file. settled: what the owner did with people added before.
 // Gives {placed: parents before children, waiting: who has nobody to stand beside here}. A link is never moved to somebody else.
 export function place(people, has, settled = {}) {

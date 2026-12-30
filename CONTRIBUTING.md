@@ -21,6 +21,11 @@ npm test
 npm run build       # then open dist/living-tree.html
 npm run check       # opens it in Chrome and looks for errors
 npm run check:family # opens it the way a website does, and adds to the tree as a family would
+npm run check:maker # makes trees with it, saves them and opens them again
+npm run lint        # looks for mistakes in the code
+npm run types       # checks the types where files are read, cleaned and written
+npm run test:cover  # the tests, with a goal of 80% of the lines they load
+npm run cover       # the same goal for the rest of the code, in Chrome. It takes a few minutes
 ```
 
 Open the page with `#make`, `#explore`, `#film` or `#journeys` at the end of its address to go straight there.
@@ -39,7 +44,7 @@ Open the page with `#make`, `#explore`, `#film` or `#journeys` at the end of its
 
 1. For anything large, open an issue first so we can talk about it.
 2. Keep it to one thing, and match the style of the file you are in.
-3. Run `npm test`, `npm run build`, `npm run check` and `npm run check:family`.
+3. Run `npm run lint`, `npm run types`, `npm test`, `npm run build`, `npm run check`, `npm run check:family` and `npm run check:maker`. After a change to `src/import/privacy.js`, also run `npx prettier --write src/import/privacy.js`.
 4. Look at it in a real browser, on a wide screen and at the size of a phone. A picture made with the example family helps a lot.
 
 By sending a change you agree that it is shared under the [MIT licence](LICENSE).

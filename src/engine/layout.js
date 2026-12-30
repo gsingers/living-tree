@@ -147,7 +147,7 @@ export function buildLayout({spread:X=1}={}){
 
  // The trunk: one strand for each child of the heart, wound together, each with its own foot in the ground. A tree with few
  // children is filled out with free strands: leafy boughs that belong to nobody yet, and where a newcomer can find a place.
- const open=[],own=HA>=0?HA:0,growY=Math.max(1889,...all.map(c=>Y[c]));
+ const open=[],own=HA>=0?HA:0;
  {const ks=all.map(c=>({c,B:pos[c],s:hash('strand'+c),big:descN[c]>2,dn:descN[c]})),FULL=nDesc<=45?5:0,big1=clamp(N/400,0,1),wide=lerp(.80,1.3,big1),lift=all.length?all.reduce((t,c)=>t+pos[c][1],0)/all.length:0;
   for(let v=ks.length;v<FULL;v++){const at=ks.map(k=>wrap(ang(k.B)-F)).sort((a,b)=>a-b);let a=[F+2.5,F+.55][v]??F,gap=0;at.forEach((t,j)=>{const e=j+1<at.length?at[j+1]:at[0]+TAU,g=e-t;if(g>gap+1e-6){gap=g;a=F+t+g*(at.length===1?.42:.5)}});const s=hash('free'+v),r=(7.8+3.6*s)*wide*Math.max(X,.75),top=clamp(lift-4.5,14.5,20)+3.4*hash('high'+v);
    ks.push({c:-1,B:P(a,v?r:r*.4,(v||all.length?top:20.5)*lerp(1,1.2,big1)),s,big:false,dn:1,free:v})}

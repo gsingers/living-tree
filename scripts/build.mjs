@@ -1,4 +1,4 @@
-// Builds one offline web page. Usage: node scripts/build.mjs [tree.json] [out.html]
+// Builds one offline web page. Usage: node scripts/build.mjs [tree.json] [out.html]   READABLE=1 leaves the code as it was written, for scripts/cover.mjs
 // Nothing private about a living person goes into the page: the same rule as the page itself, in src/import/privacy.js.
 import esbuild from 'esbuild';
 import crypto from 'node:crypto';
@@ -25,7 +25,7 @@ if (ids.size) {
 }
 
 const {notes, gone} = readAdded({notes: raw.notes, gone: raw.gone}); delete raw.notes; delete raw.gone; // notes for the time capsule go where visitors' notes go, and so does the list of those that were left out
-const r = await esbuild.build({entryPoints: [path.join(root, 'src/main.js')], bundle: true, minify: true, write: false, format: 'esm', target: 'es2022', outdir: '/x', absWorkingDir: root, nodePaths: [path.join(root, 'node_modules')], loader: {'.woff2': 'dataurl', '.jpg': 'dataurl', '.mp3': 'dataurl', '.json': 'json'}, logLevel: 'warning'});
+const r = await esbuild.build({entryPoints: [path.join(root, 'src/main.js')], bundle: true, minify: !process.env.READABLE, write: false, format: 'esm', target: 'es2022', outdir: '/x', absWorkingDir: root, nodePaths: [path.join(root, 'node_modules')], loader: {'.woff2': 'dataurl', '.jpg': 'dataurl', '.mp3': 'dataurl', '.json': 'json'}, logLevel: 'warning'});
 const safe = s => s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--'), css = r.outputFiles.find(f => f.path.endsWith('.css'))?.text || '', [top, ...rest] = read('NOTICES.txt').split(/\n(?==+\n)/), rule = '='.repeat(72);
 // every mark is filled in one pass, so words in the family's data can never take the place of another part
 const fill = {NOTICES: safe([top, rule + '\n\nTHE LIVING TREE\n\n' + read('LICENSE'), ...rest].join('\n')), TREE: JSON.stringify(raw).replace(/</g, '\\' + 'u003c'), APP: safe(r.outputFiles.find(f => f.path.endsWith('.js')).text)};

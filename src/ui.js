@@ -4,7 +4,7 @@ import * as bus from './bus.js';
 import {relation} from './kin.js';
 import {CSS} from './ui/style.js';
 import {h, btn, icon, phone} from './ui/dom.js';
-import {makeSearch, stale} from './ui/search.js';
+import {makeSearch} from './ui/search.js';
 import {createPanel} from './ui/panel.js';
 import {createRiver} from './ui/river.js';
 import {personCard, lightbox} from './ui/person.js';

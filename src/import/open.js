@@ -29,6 +29,7 @@ export function readTree(raw, more = null, notes = []) {
     config, photos: {portraits, gallery}, book: list(raw.book).filter(b => b && typeof b === 'object'), story: Array.isArray(raw.story?.chapters) ? raw.story : null, journeys: raw.journeys?.journeys ? raw.journeys : null, voice: raw.voice || null, notes: [...new Map([...readAdded({notes: raw.notes}).notes, ...notes].map(n => [n.id, n])).values()]};
 }
 const inside = (html, id) => { const m = new RegExp('<script[^<>]*\\bid="?' + id + '"?[^<>]*>').exec(html); if (!m) return ''; const a = m.index + m[0].length, z = html.indexOf('</' + 'script>', a); return z < 0 ? '' : html.slice(a, z); };
+/** @type {[RegExp, string][]} */
 const WRONG = [[/\.(ftm|ftmb|ftmm)$/i, 'Family Tree Maker'], [/\.(rmgc|rmtree|rmgb)$/i, 'RootsMagic'], [/\.(fdb)$/i, 'Legacy Family Tree'], [/\.(gramps|gpkg)$/i, 'Gramps'], [/\.(paf|zdb|ftb|mftpkg|reunion\d*|familyfile\d*|aq)$/i, 'your family history program']];
 export async function openFile(file, o = {}) {
   if (!file.size) throw new ImportError('blank'); if (file.size > 7e8) throw new ImportError('huge');

@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {toGedcom} from '../src/export/gedcom.js';
+import {exportGedcom, toGedcom} from '../src/export/gedcom.js';
+import {VERSION} from '../src/version.js';
 import {parseGedcom} from '../src/import/gedcom.js';
 import {findLiving} from '../src/import/privacy.js';
 
@@ -138,7 +139,7 @@ test('round-trip fidelity: header, trailer, people, links, living set, dates, pl
   const sours = allRecords(ged, 'SOUR');
   assert.equal(sours.length, 3);
   assert.ok(sours[0].lines.includes('1 TITL Kaldvik parish book'));
-  assert.ok(sours[0].lines.includes('1 WWW https://example.org/parish/1'));
+  assert.ok(sours[0].lines.includes('1 PUBL https://example.org/parish/1'));
   assert.doesNotMatch(ged, /javascript:|not-a-url/i);
 
   // Re-parse with parseGedcom
@@ -244,9 +245,9 @@ test('privacy invariants: living people stripped, shows=first/living, mixed coup
   }
   assert.doesNotMatch(gedNames, /1990|Secret Hospital|Secret Chapel|Secret bio|Secret Passport|Secret conflict|2020/);
 
-  // Mixed couple (living + deceased) emits NO MARR/DIV/NO MARR
+  // Mixed couple (living + deceased) emits no MARR, DIV or EVEN
   const fam1 = recordBlock(gedNames, '@F1@').join('\n');
-  assert.doesNotMatch(fam1, /^\d+ (MARR|DIV|NO)\b/m);
+  assert.doesNotMatch(fam1, /^\d+ (MARR|DIV|EVEN|NO)\b/m);
 
   // config.shows = 'first'
   const gedFirst = toGedcom({...secretRaw, config: {title: 'T', shows: 'first'}}, {
@@ -276,7 +277,7 @@ test('edge cases: surname particles, familyFirst, @ escaping, multibyte CONC/CON
     ['Klaas ten Cate', 'ten Cate'],
     ['Otto von Bismarck', 'von Bismarck']
   ];
-  const atEmailLike = 'Write me @ home or visit foo@bar.test — 100% @@@ verified';
+  const atEmailLike = 'Write me @ home or visit @ noon — 100% @@@ verified';
   const multiByte = 'é'.repeat(80) + ' ' + '漢'.repeat(50) + ' ' + '🌳'.repeat(30) + ' @@@ ' + 'word '.repeat(60) + '\nSecond line with spaces   kept\n\nFourth line after blank';
 
   const raw = {
@@ -346,7 +347,7 @@ test('edge cases: surname particles, familyFirst, @ escaping, multibyte CONC/CON
   assert.equal(byName(parsed, 'Folding Tester').x.note, multiByte.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n'));
 });
 
-test('edge cases: single-parent, multiple spouses, DIV Y, NO MARR, via, same-sex couple, child order, hosted memories', async () => {
+test('edge cases: single-parent, multiple spouses, DIV Y, never married, via, same-sex couple, child order, hosted memories', async () => {
   const raw = {
     v: 1,
     config: {title: 'Relationships'},
@@ -375,7 +376,8 @@ test('edge cases: single-parent, multiple spouses, DIV Y, NO MARR, via, same-sex
 
   const ged = toGedcom(raw, {memories});
   assert.doesNotMatch(ged, /MUST NOT EXPORT/);
-  assert.match(ged, /1 NO MARR\r?\n/);
+  assert.match(ged, /1 EVEN\r?\n2 TYPE Not married\r?\n/); // NO is a tag of GEDCOM 7
+  assert.doesNotMatch(ged, /^1 NO /m);
   assert.match(ged, /1 DIV Y\r?\n/);
   assert.match(ged, /2 _MREL Step\r?\n/);
   assert.match(ged, /2 _FREL Foster\r?\n/);
@@ -454,4 +456,67 @@ test('CLI scripts/export.mjs exports tree.json, refuses overwrite without --agai
 
   const over = spawnSync(process.execPath, [path.join(root, 'scripts/export.mjs'), from, to, '--again'], {encoding: 'utf8'});
   assert.equal(over.status, 0, over.stderr);
+});
+
+// A tree written by hand, whose words about the dead tell of somebody living
+const telling = (shows = 'names') => ({
+  config: {title: 'By hand', heart: ['a'], shows},
+  people: [
+    {id: 'a', name: 'Ada Moss', sex: 'F', birth: '1880', death: '1950', living: false, spouses: [{id: 'b'}],
+      bio: 'She kept bees. Her grandson Theo Moss, born 4 May 1985, lives at 14 Elm Street, Leeds. Phone 555-123-4567.',
+      sources: [{title: 'Interview with Theo Moss'}, {title: 'Parish register', url: 'https://example.org/r'}],
+      conflicts: ['Theo Moss says 1879', 'The stone says 1881']},
+    {id: 'b', name: 'Bo Hill', sex: 'M', birth: '1878', death: '1940', living: false, bio: 'Write to him at bo@example.org for more.'},
+    {id: 'c', name: 'Theo Moss', sex: 'M', birth: '4 May 1985', living: true, parents: ['a', 'b']}
+  ]
+});
+
+test('words about the dead do not tell of the living', () => {
+  for (const shows of ['names', 'first', 'living']) {
+    const ged = toGedcom(telling(shows), {memories: [
+      {state: 'shown', person: 'a', by: 'Wren', note: {kind: 'memory', text: 'She sang. Theo Moss has her piano at 9 Oak Road.'}}
+    ]});
+    assert.doesNotMatch(ged, /1985|Elm Street|555|Interview|1879|bo@@?example|piano|Oak Road/, shows);
+    for (const kept of ['She kept bees.', 'Parish register', 'The stone says 1881', 'She sang.']) assert.ok(ged.includes(kept), shows + ': ' + kept);
+  }
+});
+
+test('the export says whose words were changed', () => {
+  assert.deepEqual(exportGedcom(telling()).tidied, ['Ada Moss', 'Bo Hill']);
+  const clean = telling(); for (const p of clean.people) { delete p.bio; delete p.sources; delete p.conflicts; }
+  assert.deepEqual(exportGedcom(clean).tidied, []);
+
+  const from = path.join(dir, 'telling.json'), to = path.join(dir, 'telling.ged');
+  fs.writeFileSync(from, JSON.stringify(telling()));
+  const run = spawnSync(process.execPath, [path.join(root, 'scripts/export.mjs'), from, to], {encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr); assert.match(run.stdout, /Ada Moss, Bo Hill/);
+  assert.doesNotMatch(fs.readFileSync(to, 'utf8'), /1985|Elm Street/);
+});
+
+test('only what GEDCOM 5.5.1 knows is written', async () => {
+  const raw = telling(); raw.people[0].birth = '440 BC'; raw.people[0].death = '390 BC';
+  const ged = toGedcom(raw), head = linesOf(ged).slice(0, linesOf(ged).findIndex(l => /^0 @/.test(l)));
+  const by = head.find(l => l.startsWith('1 SUBM ')); assert.ok(by, 'the header names who sent it');
+  assert.match(recordBlock(ged, by.slice(7)).join('\n'), /^0 @U1@ SUBM\n1 NAME .+/);
+  assert.match(ged, /^2 DATE 440B\.C\.\r$/m);
+  for (const s of allRecords(ged, 'SOUR')) assert.ok(s.lines.slice(1).every(l => /^(1 (TITL|PUBL)|2 CON[CT]) /.test(l)), s.lines.join('\n'));
+  const back = await parseGedcom(ged); assert.deepEqual(back.problems, []);
+  assert.equal(byName(back, 'Ada Moss').birth, '440 BC'); assert.equal(byName(back, 'Ada Moss').sources[0].url, 'https://example.org/r');
+});
+
+test('the version in the header is the version of the project', () => {
+  const {version} = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.ok(toGedcom(telling()).includes('2 VERS ' + version + '\r\n')); assert.equal(VERSION, version);
+});
+
+test('a day or a month before Christ is kept in words, as 5.5.1 only knows the year', async () => {
+  const raw = telling(); raw.people[0].birth = '15 Mar 440 BC'; const ged = toGedcom(raw);
+  assert.match(ged, /^2 DATE \(15 Mar 440 BC\)\r$/m); assert.match(byName(await parseGedcom(ged), 'Ada Moss').birth, /440 BC/);
+});
+
+test('living children keep their order, and a bad address of a source is not called private', () => {
+  const kid = (id, name, order) => ({id, name, sex: 'U', living: true, order, parents: ['a']});
+  const out = exportGedcom({people: [{id: 'a', name: 'Ada Moss', birth: '1880', death: '1950', living: false, sources: [{title: 'A page', url: 'javascript:1'}]}, kid('x', 'Una Moss', 2), kid('y', 'Ivo Moss', 1)]});
+  assert.deepEqual(linesOf(out.ged).filter(l => l.startsWith('1 CHIL')), ['1 CHIL @I3@', '1 CHIL @I2@']);
+  assert.deepEqual(out.tidied, []);
 });

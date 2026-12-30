@@ -1,5 +1,5 @@
 // Everyone, as a plain list. The way in for anyone who cannot use the tree.
-import {everyone, BY_ID, HOME, PARTNER, childrenOf, parentsOf, spousesOf} from '../data.js';
+import {everyone, BY_ID, childrenOf, parentsOf, spousesOf} from '../data.js';
 import {h, icon} from './dom.js';
 import {find} from './search.js';
 import {pretty, calledName, possessive, yearsLabel, diedYoung, hearts, heartName, heartNames, HAS_NOTABLE, hasNotable} from './facts.js';

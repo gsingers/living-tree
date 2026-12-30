@@ -1,11 +1,12 @@
 // Opens a built page in Chrome, wide and at phone size. Fails on any page error, and on any try to reach the internet.
 // Then it tries two things families do: the Back button of a phone, and the browser's own "Save page as".
-// Usage: node scripts/check-page.mjs [page.html]   Set CHROME_PATH if Chrome is not in its usual place. SOFT=1 draws without a graphics card.
+// Usage: node scripts/check-page.mjs [page.html]   Set CHROME_PATH if Chrome is not in its usual place. SOFT=1 draws without a graphics card. PART=1/4 does a quarter of it, so the parts can run side by side.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import puppeteer from 'puppeteer-core';
+import {myPart, watch} from './cover.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), page = path.resolve(process.argv[2] || path.join(root, 'dist/living-tree.html')), stop = m => { console.error(m); process.exit(1); };
 if (!fs.existsSync(page)) stop('There is no page at ' + page + '. Run "npm run build" first.');
 const soft = process.env.CI || process.env.SOFT, LOOKS = [['wide', {width: 1280, height: 800}], ['phone', {width: 390, height: 844, isMobile: true, hasTouch: true}]], WAYS = ['', 'explore', 'film', 'journeys', 'make'];
@@ -13,15 +14,15 @@ const chrome = await puppeteer.launch({...(process.env.CHROME_PATH ? {executable
 const wrong = [], nap = ms => new Promise(r => setTimeout(r, ms)), kept = fs.mkdtempSync(path.join(os.tmpdir(), 'living-tree-')); // holds a copy of the page, and is always thrown away
 try {
   for (const [look, size] of LOOKS) for (const way of WAYS) {
-    const name = look + ' #' + way, note = m => wrong.push(name + ': ' + String(m).slice(0, 300)), own = await chrome.createBrowserContext(), tab = await own.newPage();
+    if (!myPart()) continue; const name = look + ' #' + way, note = m => wrong.push(name + ': ' + String(m).slice(0, 300)), own = await chrome.createBrowserContext(), tab = await own.newPage(), seen = await watch(tab);
     tab.on('pageerror', e => note(e.message)); tab.on('console', m => m.type() === 'error' && note(m.text())); tab.on('request', r => /^(file|data|blob|about):/.test(r.url()) || note('tried to reach ' + r.url()));
     try { await tab.setViewport(size); await tab.goto(pathToFileURL(page) + (way && '#' + way), {timeout: 120000}); await tab.waitForFunction('window.__ready', {timeout: 120000}); await new Promise(r => setTimeout(r, 3000)); } catch (e) { note('did not open: ' + e.message); }
-    await own.close(); console.log((wrong.some(w => w.startsWith(name + ':')) ? 'WRONG  ' : 'fine   ') + name);
+    await seen(); await own.close(); console.log((wrong.some(w => w.startsWith(name + ':')) ? 'WRONG  ' : 'fine   ') + name);
   }
   const tryOut = async (name, size, work) => {
-    const note = m => wrong.push(name + ': ' + String(m).slice(0, 300)), own = await chrome.createBrowserContext(), tab = await own.newPage(), open = async f => { await tab.goto(pathToFileURL(f) + '#explore', {timeout: 120000}); await tab.waitForFunction('window.__ready', {timeout: 120000}); await nap(2500); };
+    if (!myPart()) return; const note = m => wrong.push(name + ': ' + String(m).slice(0, 300)), own = await chrome.createBrowserContext(), tab = await own.newPage(), seen = await watch(tab), open = async f => { await tab.goto(pathToFileURL(f) + '#explore', {timeout: 120000}); await tab.waitForFunction('window.__ready', {timeout: 120000}); await nap(2500); };
     tab.on('pageerror', e => note(e.message)); try { await tab.setViewport(size); await work(tab, note, open); } catch (e) { note(e.message); }
-    await own.close(); console.log((wrong.some(w => w.startsWith(name + ':')) ? 'WRONG  ' : 'fine   ') + name);
+    await seen(); await own.close(); console.log((wrong.some(w => w.startsWith(name + ':')) ? 'WRONG  ' : 'fine   ') + name);
   };
   const look = tab => tab.evaluate(() => document.querySelector('.ui') && ({panel: document.querySelector('.ui').dataset.panel, mode: document.documentElement.dataset.mode, book: !!document.querySelector('.lb:not(.lb-out)')})), back = async tab => { await tab.evaluate(() => { setTimeout(() => history.back()); }); await nap(soft ? 5000 : 1500); /* drawing without a graphics card is slow */ return tab.url() === 'about:blank' ? null : look(tab); };
   await tryOut('the Back button', LOOKS[1][1], async (tab, note, open) => {

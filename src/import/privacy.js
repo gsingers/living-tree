@@ -191,6 +191,7 @@ const RULES = [
 const WAYS =
   '(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Court|Ct|Boulevard|Blvd|Terrace|Crescent|Close|Place|Pl|Parkway|Pkwy|Highway|Hwy|Circle|Cir|Way|Walk|Row|Gardens|Grove|Square|Mews)';
 const APT = '(?:,?\\s*(?:Apt|Apartment|Unit|Flat|Suite|#)\\.?\\s*\\w+)?';
+/** @type {[RegExp, any][]} */
 const STREETS = [
   [
     /\b\d{1,5}[a-z]?\s+(?:[\p{Lu}\d][\p{L}\d.'’-]*\s+){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Court|Ct|Boulevard|Blvd|Terrace|Crescent|Close|Place|Pl|Parkway|Pkwy|Highway|Hwy|Circle|Cir|Way|Walk|Row|Gardens|Grove|Square|Mews)\b\.?(?:,?\s*(?:Apt|Apartment|Unit|Flat|Suite|#)\.?\s*\w+)?/gu,
@@ -271,6 +272,7 @@ const counts = (n, before, after) =>
   (n > 99 && /\b(private|pte\.?|pvt\.?|corporal|cpl\.?|sergeant|sgt\.?|gunner|sapper|rifleman|trooper|fusilier)\s+$/i.test(before));
 const AT =
   /\b(?:(?:flat|apt|apartment|unit|suite)\W+\w{1,4}|at|near|address|to|from|in|of|outside|opposite|is|was|liv(?:ed|ing)|bought|sold|built|rented|owned)\W*$/i;
+/** @param {any} [folk] */
 const pave = (folk = () => false) =>
   function road(m, at, s) {
     const before = s.slice(Math.max(0, at - 40), at),
@@ -1156,7 +1158,9 @@ const others = (p, by) => {
       ['guardian', 'guardian']
     ];
   return say
-    .map(([k, w]) => [l.filter(o => (KINDS.includes(of[o.id]) ? of[o.id] : '') === k).map(o => o.name), w])
+    .map(
+      ([k, w]) => /** @type {[string[], string]} */ ([l.filter(o => (KINDS.includes(of[o.id]) ? of[o.id] : '') === k).map(o => o.name), w])
+    )
     .filter(([n]) => n.length)
     .map(([n, w]) => 'The records also name ' + n.join(' and ') + ' as ' + (n.length > 1 ? w + 's.' : 'a ' + w + '.'));
 };
@@ -1232,6 +1236,7 @@ export function sanitizeHistory(raw) {
 // known: the wider family, used only to recognise the names of living people. Nobody in it is written.
 // Gives {raw, left: photos left out, captions: how many had words about the living taken out, swept: how many had an address or a number taken out from under them, reads: how those words read now, pages: numbers of the book pages that name somebody living, words: ids whose story lost sentences,
 // cut: ids whose story was too long, tidy: ids whose story had an address or a number taken out, gift: the first words may name somebody living, named: the family's own words may still name them, renamed: {old id: new id}, titles: which of title, family and bookTitle name somebody living}
+/** @param {any} raw @param {any} [options] */
 export function protect(raw, {living, mode = 'names', notes = false, keepPhotos = false, known = [], now = new Date().getFullYear()} = {}) {
   const people = raw.people || [],
     {tell, names, speaks, calls, scrub: mend, alive} = storyKeeper(people, living, {now, known}),
@@ -1343,7 +1348,7 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
     gallery = list(raw.photos?.gallery)
       .filter(g => {
         const bad = !keepPhotos && list(g.people).some(shy);
-        left += bad;
+        left += +bad;
         return !bad;
       })
       .map(g => {
@@ -1361,8 +1366,8 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
           less ||= kept.length < all.length;
           words_[k] = kept.join(' ').trim();
         }
-        captions += less;
-        swept += clear;
+        captions += +less;
+        swept += +clear;
         if (clear) reads.push(words_.caption || words_.short || '');
         pics.add(g.id);
         return {
@@ -1565,6 +1570,7 @@ export function protect(raw, {living, mode = 'names', notes = false, keepPhotos 
 // The page (src/tree.js) and scripts/build.mjs use it, and a website that keeps trees should run it before it saves or sends one.
 // living: true or false, as written in the file, is believed. Anyone without it is looked at with the rule above. Everything else in the file is kept as it is.
 // Gives {raw: a new tree, living: a Set of ids, blanked: [names of people who had something private taken out], photos: how many were left out}
+/** @param {any} raw @param {any} [options] */
 export function guard(raw, {now} = {}) {
   raw = picks(raw);
   const real = new Date().getFullYear(),

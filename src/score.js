@@ -202,7 +202,7 @@ function room(ctx, seconds) {
 export function buildScore(ctx, { notes, tuning = {}, out, touch = out, small = false, seed = 1, only = null }) { // only: one part by itself, for checking the balance
   const composer = createComposer(seed), rand = rng(seed ^ 0x5bd1e995), gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
   const filt = (type, f, q = .5, db = 0) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = db; return x; };
-  const sum = gain(1.45), hall = ctx.createConvolver(), send = gain(.5), clean = filt('highpass', 38), clear = filt('peaking', 2000, .6, 2.5), swell = gain(1), padTone = filt('lowpass', 1000);
+  const sum = gain(1.45), hall = ctx.createConvolver(), send = gain(.5), clean = filt('highpass', 38), clear = filt('peaking', 2000, .6, 2.5);
   hall.buffer = room(ctx, small ? 1.7 : 2.6); send.connect(hall).connect(sum); sum.connect(clean).connect(clear).connect(out);
   const wave = ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .34, .16, .07, .03, .012]));
   const side = (v, to) => { if (!ctx.createStereoPanner) return to; const p = ctx.createStereoPanner(); p.pan.value = v; p.connect(to); return p; };

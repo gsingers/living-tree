@@ -21,7 +21,7 @@ export async function createJourneys(host){
  const small=()=>view.w<=760,low3=()=>view.h<=520&&view.w>view.h/* a phone on its side */,touch=matchMedia('(pointer: coarse)').matches,low=touch&&Math.min(screen.width,screen.height)<900||(navigator.hardwareConcurrency||8)<4,reduced=()=>!!bus.state.reduced;
  const style=document.createElement('style');style.textContent=CSS;document.head.append(style);
  const root=document.createElement('div');root.className='jr-root';host.append(root);
- let renderer;try{renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance',alpha:false,stencil:false,depth:false})}catch(e){root.remove();style.remove();throw new Error('3D is not available on this device')}
+ let renderer;try{renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance',alpha:false,stencil:false,depth:false})}catch(e){root.remove();style.remove();throw new Error('3D is not available on this device',{cause:e})}
  const canvas=renderer.domElement;canvas.className='jr-gl';canvas.tabIndex=0;canvas.setAttribute('role','application');canvas.setAttribute('aria-label','A globe of our family journeys. Drag to spin, pinch or scroll to move closer. Arrow keys turn, plus and minus move closer or away.');root.append(canvas);renderer.setClearColor(0x04070a,1);renderer.toneMapping=THREE.NoToneMapping;
  const namesBox=document.createElement('div');namesBox.className='jr-names';namesBox.setAttribute('aria-hidden','true');root.append(namesBox);const names=createNames(namesBox);
  const births=DATA.births.filter(b=>{const p=BY_ID.get(b.id);return p&&!p.living&&!p.added&&!p.loved}).map(b=>({...b,year:+yr(BY_ID.get(b.id).birth)||BY_ID.get(b.id).year||NOW}));
@@ -134,9 +134,9 @@ export async function createJourneys(host){
   label(d);last.uniforms.uT.value=time;composer.render(dt)}
 
  const many=()=>phase==='choose';const scr=n=>{t3.copy(n).multiplyScalar(R).project(camera);return[(t3.x+1)*view.w/2,(1-t3.y)*view.h/2,n.dot(camera.position)>R*1.0005]};
- let since=0;function label(d){want.length=0;let avoid=null;const dt=.016;
+ function label(d){want.length=0;let avoid=null;const dt=.016;
   if(ambient&&host.style.opacity==='0'); // the film is taking the map away: its words go first
-  else if(phase==='choose'){if(d>75)for(const[t,la,lo,k]of LANDS)want.push({key:'l'+t,text:t,kind:k||'land',n:LN[t],a:sm(75,120,d)*(k?.62:.95),gap:k?0:10,spot:0})}
+  else if(phase==='choose'){if(d>75)for(const[t,,,k]of LANDS)want.push({key:'l'+t,text:t,kind:k||'land',n:LN[t],a:sm(75,120,d)*(k?.62:.95),gap:k?0:10,spot:0})}
   else if(cur){const r=cur.r,s=cur.g.u.uHead.value,L=r.stops.length-1,sail=phase==='sail'||phase==='fly';const c=scr(U.uShip.value),z=G.craft.uSize.value;if(craftA>.2)avoid=[c[0]-z*.66,c[1]-z*.86,c[0]+z*.66,c[1]+z*.10];
    const order=r.stops.map((p,i)=>i).sort((a,b)=>sail&&!cur.fixed?Math.abs(r.stops[a].s-s)-Math.abs(r.stops[b].s-s):((b===L)-(a===L))||((b===0)-(a===0))||a-b);
    for(const i of order){const p=r.stops[i];let a=1;if(sail){const u=(p.s-s)/d;a=u>0?1-sm(.75,1.15,u):1-sm(1.3,2.0,-u);if(phase==='fly')a=i===0?sm(.55,.9,flight?.t??1):0}if(!sail&&small()&&i&&i!==L)a=0;if(cur.fixed&&!cur.done&&i&&i!==L){let last=0;r.stops.forEach((q,k)=>{if(q.s<=s+1e-4)last=k});a=i===last?1:0}else if(cur.fixed)a=1;/* a held map names only the two ends and where they are now */if(a>.01)want.push({key:'p'+p.key,text:i===0||i===L||ambient?p.name:p.name.split(',')[0],side:Math.abs(p.s-s)<d*.02&&craftA>.2?z*.66+12:18,kind:i===0||i===L?'end':'place',n:p.v,a,gap:18,spot:1,home:phase==='done'})}
